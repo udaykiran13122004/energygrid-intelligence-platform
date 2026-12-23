@@ -31,6 +31,7 @@ investigation reports for energy analysts.
 
 - Milestone 1: Business requirements and architecture — Completed
 - Milestone 2: Source discovery and development foundation — Completed
+- Milestone 3: Historical API and batch ingestion — Completed
 
 ## Documentation
 
@@ -38,6 +39,7 @@ investigation reports for energy analysts.
 - [System Architecture](docs/architecture.md)
 - [Data Contracts](docs/data_contracts.md)
 - [Source Discovery](docs/source_discovery.md)
+- [Historical Ingestion](docs/historical_ingestion.md)
 
 ## Development Scope
 
@@ -48,3 +50,29 @@ Cloud components are subject to account availability.
 
 The platform provides analytical decision support,
 not operational control of electrical infrastructure.
+
+## Historical Ingestion Validation
+
+Validated historical coverage: July 2024.
+
+| Metric | Validated result |
+|---|---:|
+| Balancing authorities | 2 |
+| Weather stations | 2 |
+| Regional energy observations | 5,952 |
+| Fuel generation observations | 11,154 |
+| Total energy observations | 17,106 |
+| Weather observations | 1,780 |
+| Total persisted records | 18,886 |
+| Matched energy-weather hourly keys | 1,488 |
+| Energy-weather hourly key coverage | 100% |
+| Fuel observations missing within observed groups | 6 |
+| Raw publications | 8 |
+| Successful audited executions | 8 |
+| Automated tests passed | 119 |
+
+Historical ingestion supports deterministic pagination,
+checksum validation, revision-aware raw publication,
+idempotent execution and persistent audit reports.
+
+Missing source observations are preserved as data gaps.
