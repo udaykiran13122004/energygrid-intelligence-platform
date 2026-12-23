@@ -41,11 +41,11 @@ orchestration and intelligent investigation.
 ```mermaid
 flowchart TD
     EIA[EIA Energy Data]
-    NOAA[NOAA Weather Data]
+    IEM[IEM Historical Weather]
     NWS[NWS Weather API]
 
     EIA --> INGEST[Python Source Ingestion]
-    NOAA --> INGEST
+    IEM --> INGEST
     NWS --> INGEST
 
     INGEST --> RAW[Immutable Raw Storage]

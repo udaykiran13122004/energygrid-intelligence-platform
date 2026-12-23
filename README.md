@@ -30,11 +30,14 @@ investigation reports for energy analysts.
 ## Project Status
 
 - Milestone 1: Business requirements and architecture — Completed
+- Milestone 2: Source discovery and development foundation — Completed
 
 ## Documentation
 
 - [Project Charter](docs/project_charter.md)
 - [System Architecture](docs/architecture.md)
+- [Data Contracts](docs/data_contracts.md)
+- [Source Discovery](docs/source_discovery.md)
 
 ## Development Scope
 

@@ -1,0 +1,88 @@
+[project]
+name = "energygrid-intelligence-platform"
+timezone = "UTC"
+data_root_env = "ENERGYGRID_DATA_ROOT"
+
+[storage]
+raw_directory = "raw"
+bronze_directory = "bronze"
+silver_directory = "silver"
+gold_directory = "gold"
+checkpoint_directory = "checkpoints"
+audit_directory = "audit"
+temporary_directory = "tmp"
+
+[eia]
+base_url = "https://api.eia.gov/v2"
+region_data_route = "electricity/rto/region-data"
+fuel_data_route = "electricity/rto/fuel-type-data"
+api_key_file = ".secrets/eia_api_key"
+frequency = "hourly"
+source_timezone = "UTC"
+timestamp_convention = "hour_ending"
+respondents = ["CISO", "ERCO"]
+metric_types = ["D", "DF", "NG", "TI"]
+page_length = 5000
+timeout_seconds = 60
+
+[eia.units]
+source = "megawatthours"
+normalized = "MWh"
+
+[eia.metrics]
+D = "observed_demand"
+DF = "day_ahead_demand_forecast"
+NG = "net_generation"
+TI = "total_interchange"
+
+[eia.renewable_analysis]
+selected_fuel_codes = ["SUN", "WND", "WAT", "GEO"]
+
+[weather.historical]
+provider = "IEM ASOS archive"
+endpoint = "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py"
+source_timezone = "UTC"
+fields = ["tmpf", "dwpf", "relh", "sknt", "drct", "p01i"]
+report_types = [3, 4]
+missing_marker = "M"
+trace_marker = "T"
+timeout_seconds = 60
+maximum_response_bytes = 2000000
+
+[weather.historical.stations.LAX]
+network = "CA_ASOS"
+region = "CISO"
+mapping_type = "geographic_proxy"
+
+[weather.historical.stations.DFW]
+network = "TX_ASOS"
+region = "ERCO"
+mapping_type = "geographic_proxy"
+
+[weather.incremental]
+provider = "National Weather Service"
+base_url = "https://api.weather.gov"
+enabled = false
+
+[weather.normalized_units]
+temperature = "celsius"
+dew_point = "celsius"
+relative_humidity = "percent"
+wind_speed = "meters_per_second"
+wind_direction = "degrees"
+precipitation = "millimeters"
+
+[weather.temporal_alignment]
+observation_interval = "left_closed_right_open"
+target_timestamp = "hour_ending"
+aggregation_method = "observation_weighted_mean"
+
+[discovery_sample]
+eia_start_hour_ending = "2024-07-01T00"
+eia_end_hour_ending_inclusive = "2024-07-07T23"
+weather_start_date = "2024-07-01"
+weather_end_date_exclusive = "2024-07-08"
+
+[historical_window]
+start_date_inclusive = "2024-07-01"
+end_date_exclusive = "2024-07-08"
