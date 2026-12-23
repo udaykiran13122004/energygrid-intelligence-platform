@@ -86,3 +86,13 @@ weather_end_date_exclusive = "2024-07-08"
 [historical_window]
 start_date_inclusive = "2024-07-01"
 end_date_exclusive = "2024-07-08"
+
+[blob_storage]
+mode = "azurite"
+account_name = "energygrid"
+endpoint = "http://127.0.0.1:11000/energygrid"
+connection_string_file = ".secrets/blob_connection_string"
+raw_container = "energygrid-raw"
+connection_timeout_seconds = 10
+read_timeout_seconds = 30
+retry_total = 2

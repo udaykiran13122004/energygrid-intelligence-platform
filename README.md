@@ -32,6 +32,7 @@ investigation reports for energy analysts.
 - Milestone 1: Business requirements and architecture — Completed
 - Milestone 2: Source discovery and development foundation — Completed
 - Milestone 3: Historical API and batch ingestion — Completed
+- Milestone 4: Azure Blob Storage integration — Completed (local Azurite validation)
 
 ## Documentation
 
@@ -40,6 +41,7 @@ investigation reports for energy analysts.
 - [Data Contracts](docs/data_contracts.md)
 - [Source Discovery](docs/source_discovery.md)
 - [Historical Ingestion](docs/historical_ingestion.md)
+- [Azure Blob Storage](docs/blob_storage.md)
 
 ## Development Scope
 
@@ -76,3 +78,20 @@ checksum validation, revision-aware raw publication,
 idempotent execution and persistent audit reports.
 
 Missing source observations are preserved as data gaps.
+
+## Azure Blob Storage Validation
+
+| Metric | Validated result |
+|---|---:|
+| Historical records synchronized | 18,886 |
+| Raw publications mirrored | 8 |
+| Permanent blobs verified | 16 |
+| Storage bytes verified | 3,443,755 |
+| Duplicate blobs on rerun | 0 |
+| Total automated tests passed | 138 |
+| Partial publication recovery | Passed |
+| Content corruption detection | Passed |
+
+Azure storage integration is validated using the
+Azure Blob Storage SDK with local Azurite emulation.
+No paid cloud resources are provisioned.
