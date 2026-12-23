@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.venv-*/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Credentials and environment
+.env
+.env.*
+!.env.example
+.secrets/
+*.pem
+*.key
+.databrickscfg
+profiles.yml
+
+# Data and runtime state
+/data/
+/raw/
+/bronze/
+/silver/
+/gold/
+/checkpoints/
+/audit/
+/logs/
+/tmp/
+*.parquet
+*.delta
+*.db
+*.sqlite
+*.sqlite3
+*.duckdb
+*.zip
+*.tar.gz
+
+# dbt generated files
+target/
+dbt_packages/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
