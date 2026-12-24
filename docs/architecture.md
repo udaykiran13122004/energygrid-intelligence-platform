@@ -38,6 +38,8 @@ orchestration and intelligent investigation.
 
 ## End-to-End Architecture
 
+The following architecture describes the target platform. The implemented Milestone 6 deployment boundary is documented separately below.
+
 ```mermaid
 flowchart TD
     EIA[EIA Energy Data]
@@ -277,3 +279,35 @@ successful cloud deployments.
 - Use retry-safe publication mechanisms.
 - Preserve existing checkpoints during recovery.
 - Block downstream publication after critical failures.
+
+
+## Milestone 6 Implemented Deployment
+
+The validated deployment separates local ingestion
+and event transport from managed cloud processing.
+
+- WSL: historical ingestion, incremental EIA polling,
+  immutable raw storage and publication ledger.
+- Docker: Kafka broker and local Azurite validation.
+- Transfer: reconciled JSONL inventory and manifest.
+- Databricks: Unity Catalog storage, managed Bronze
+  and Silver Delta tables and current observation views.
+- Audit: isolated revision tests, snapshot reconciliation
+  and persistent validation evidence.
+
+The implemented cloud pipeline uses controlled file
+transfer rather than a direct Kafka streaming connection.
+
+Bronze retains original event content and delivery
+lineage. Silver preserves event versions and exposes
+current observations through revision-aware views.
+
+Hourly weather aggregation supports historical energy
+alignment while explicitly recording incremental
+weather coverage gaps.
+
+Snowflake integration, dbt transformations, advanced
+Spark processing and orchestration remain subsequent
+implementation stages.
+
+See [Databricks Lakehouse](databricks_lakehouse.md).

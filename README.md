@@ -34,6 +34,7 @@ investigation reports for energy analysts.
 - Milestone 3: Historical API and batch ingestion — Completed
 - Milestone 4: Azure Blob Storage integration — Completed (local Azurite validation)
 - Milestone 5: Apache Kafka event transport and recovery — Completed
+- Milestone 6: Databricks and Delta Lake Bronze/Silver processing — Completed (Databricks Free Edition validation)
 
 ## Documentation
 
@@ -44,6 +45,7 @@ investigation reports for energy analysts.
 - [Historical Ingestion](docs/historical_ingestion.md)
 - [Azure Blob Storage](docs/blob_storage.md)
 - [Kafka Event Transport](docs/kafka_streaming.md)
+- [Databricks Lakehouse](docs/databricks_lakehouse.md)
 
 ## Development Scope
 
@@ -124,3 +126,39 @@ idempotent retries and independent reconciliation.
 Incremental energy data was retrieved through real EIA
 API polling. Historical replay and controlled recovery
 simulations are documented separately.
+
+
+## Databricks Lakehouse Validation
+
+| Metric | Validated result |
+|---|---:|
+| Databricks notebooks | 6 |
+| Notebook cells | 76 |
+| Unique Bronze events | 20,086 |
+| Unique Silver source events | 20,086 |
+| Derived hourly weather records | 1,488 |
+| Total Silver stored rows | 21,574 |
+| Managed Silver Delta tables | 4 |
+| Current observation views | 3 |
+| Duplicate incremental events skipped | 1,200 |
+| Missing or unexpected source events | 0 |
+| Content checksum mismatches | 0 |
+| Preserved lineage columns | 16 |
+| Historical energy-weather hourly coverage | 100% |
+| Automated regression tests passed | 201 |
+| Revision handling validation | Passed |
+| Delta time travel validation | Passed |
+| Persistent reconciliation evidence | Verified |
+
+The lakehouse is validated using Databricks Free Edition,
+serverless Spark, Unity Catalog and Delta Lake.
+
+Local Kafka events are transferred through a reconciled
+file-based inventory export. Direct Kafka-to-Databricks
+streaming remains planned.
+
+Incremental energy data is available, while incremental
+weather ingestion remains pending.
+
+See the [Databricks Lakehouse documentation](docs/databricks_lakehouse.md) for implementation details,
+reproducibility and validation limitations.
