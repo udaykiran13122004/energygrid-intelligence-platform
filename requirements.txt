@@ -1,1 +1,2 @@
 azure-storage-blob==12.30.3
+confluent-kafka==2.16.2

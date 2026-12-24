@@ -33,6 +33,7 @@ investigation reports for energy analysts.
 - Milestone 2: Source discovery and development foundation — Completed
 - Milestone 3: Historical API and batch ingestion — Completed
 - Milestone 4: Azure Blob Storage integration — Completed (local Azurite validation)
+- Milestone 5: Apache Kafka event transport and recovery — Completed
 
 ## Documentation
 
@@ -42,6 +43,7 @@ investigation reports for energy analysts.
 - [Source Discovery](docs/source_discovery.md)
 - [Historical Ingestion](docs/historical_ingestion.md)
 - [Azure Blob Storage](docs/blob_storage.md)
+- [Kafka Event Transport](docs/kafka_streaming.md)
 
 ## Development Scope
 
@@ -95,3 +97,30 @@ Missing source observations are preserved as data gaps.
 Azure storage integration is validated using the
 Azure Blob Storage SDK with local Azurite emulation.
 No paid cloud resources are provisioned.
+
+## Apache Kafka Validation
+
+| Metric | Validated result |
+|---|---:|
+| Kafka topics | 3 |
+| Kafka partitions | 9 |
+| Historical events | 18,886 |
+| Incremental events | 1,200 |
+| Total reconciled Kafka events | 20,086 |
+| Missing Kafka events | 0 |
+| Duplicate Kafka events | 0 |
+| Event content mismatches | 0 |
+| Pending publications | 0 |
+| Verified raw publications | 10 |
+| Verified Azure Blob files using Azurite | 20 |
+| Automated regression tests passed | 183 |
+| Producer failure recovery | Passed |
+| Consumer failure recovery | Passed |
+
+Kafka integration supports deterministic event identities,
+revision-aware publication, persistent delivery tracking,
+idempotent retries and independent reconciliation.
+
+Incremental energy data was retrieved through real EIA
+API polling. Historical replay and controlled recovery
+simulations are documented separately.

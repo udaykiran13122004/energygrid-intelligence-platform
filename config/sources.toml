@@ -96,3 +96,27 @@ raw_container = "energygrid-raw"
 connection_timeout_seconds = 10
 read_timeout_seconds = 30
 retry_total = 2
+
+[kafka]
+bootstrap_servers = "127.0.0.1:19092"
+partitions = 3
+replication_factor = 1
+request_timeout_seconds = 15
+
+[kafka.topics]
+eia_region_data = "energygrid.region.v1"
+eia_fuel_data = "energygrid.fuel.v1"
+iem_weather = "energygrid.weather.v1"
+
+[kafka.topic_config]
+"cleanup.policy" = "delete"
+"retention.ms" = "604800000"
+"retention.bytes" = "67108864"
+"segment.bytes" = "16777216"
+"min.insync.replicas" = "1"
+"message.timestamp.type" = "LogAppendTime"
+
+[incremental.eia]
+availability_lag_days = 3
+lookback_days = 2
+page_length = 5000
