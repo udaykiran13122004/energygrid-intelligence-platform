@@ -1,0 +1,67 @@
+
+    SELECT
+        'region' AS DATASET,
+        3987544 AS EXPECTED_RECORDS,
+        COUNT(*) AS STAGING_RECORDS,
+        COUNT(DISTINCT TRANSFER_RUN_ID) AS TRANSFER_RUNS,
+        IFF(
+            COUNT(*) = 3987544
+            AND COALESCE(COUNT_IF(
+                TRANSFER_RUN_ID IS DISTINCT FROM '7f1f9758b5f2473ca577c0727bf23eb2'
+            ), 0) = 0,
+            'PASSED',
+            'FAILED'
+        ) AS STATUS
+    FROM ENERGYGRID.STAGING.STG_EIA_BULK_REGION_OBSERVATIONS
+
+UNION ALL
+
+    SELECT
+        'fuel' AS DATASET,
+        5228322 AS EXPECTED_RECORDS,
+        COUNT(*) AS STAGING_RECORDS,
+        COUNT(DISTINCT TRANSFER_RUN_ID) AS TRANSFER_RUNS,
+        IFF(
+            COUNT(*) = 5228322
+            AND COALESCE(COUNT_IF(
+                TRANSFER_RUN_ID IS DISTINCT FROM '7f1f9758b5f2473ca577c0727bf23eb2'
+            ), 0) = 0,
+            'PASSED',
+            'FAILED'
+        ) AS STATUS
+    FROM ENERGYGRID.STAGING.STG_EIA_BULK_FUEL_OBSERVATIONS
+
+UNION ALL
+
+    SELECT
+        'hourly_analytics' AS DATASET,
+        1067976 AS EXPECTED_RECORDS,
+        COUNT(*) AS STAGING_RECORDS,
+        COUNT(DISTINCT TRANSFER_RUN_ID) AS TRANSFER_RUNS,
+        IFF(
+            COUNT(*) = 1067976
+            AND COALESCE(COUNT_IF(
+                TRANSFER_RUN_ID IS DISTINCT FROM '7f1f9758b5f2473ca577c0727bf23eb2'
+            ), 0) = 0,
+            'PASSED',
+            'FAILED'
+        ) AS STATUS
+    FROM ENERGYGRID.STAGING.STG_EIA_BULK_HOURLY_ANALYTICS
+
+UNION ALL
+
+    SELECT
+        'weather' AS DATASET,
+        1488 AS EXPECTED_RECORDS,
+        COUNT(*) AS STAGING_RECORDS,
+        COUNT(DISTINCT TRANSFER_RUN_ID) AS TRANSFER_RUNS,
+        IFF(
+            COUNT(*) = 1488
+            AND COALESCE(COUNT_IF(
+                TRANSFER_RUN_ID IS DISTINCT FROM '7f1f9758b5f2473ca577c0727bf23eb2'
+            ), 0) = 0,
+            'PASSED',
+            'FAILED'
+        ) AS STATUS
+    FROM ENERGYGRID.STAGING.STG_WEATHER_HOURLY
+    ;
