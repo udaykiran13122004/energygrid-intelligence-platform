@@ -1,0 +1,220 @@
+version: 2
+models:
+- name: mart_grid_reliability
+  description: 'Daily grid observation coverage within each balancing authority''s observed historical
+    window.
+
+    '
+  data_tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - balancing_authority_key
+        - grid_date_utc
+  columns:
+  - name: balancing_authority_key
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_balancing_authority_key'') }} Physical Snowflake type: TEXT.'
+  - name: grid_date_utc
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_grid_date_utc'') }} Physical Snowflake type: DATE.'
+  - name: balancing_authority
+    description: '{{ doc(''col_balancing_authority'') }} Physical Snowflake type: TEXT.'
+  - name: source_region
+    description: '{{ doc(''col_source_region'') }} Physical Snowflake type: TEXT.'
+  - name: expected_hours
+    description: '{{ doc(''col_expected_hours'') }} Physical Snowflake type: NUMBER.'
+  - name: observed_hours
+    description: '{{ doc(''col_observed_hours'') }} Physical Snowflake type: NUMBER.'
+  - name: missing_hours
+    description: '{{ doc(''col_missing_hours'') }} Physical Snowflake type: NUMBER.'
+  - name: valid_demand_hours
+    description: '{{ doc(''col_valid_demand_hours'') }} Physical Snowflake type: NUMBER.'
+  - name: observed_hours_without_demand
+    description: '{{ doc(''col_observed_hours_without_demand'') }} Physical Snowflake type: NUMBER.'
+  - name: paired_forecast_hours
+    description: '{{ doc(''col_paired_forecast_hours'') }} Physical Snowflake type: NUMBER.'
+  - name: fuel_covered_hours
+    description: '{{ doc(''col_fuel_covered_hours'') }} Physical Snowflake type: NUMBER.'
+  - name: weather_covered_hours
+    description: '{{ doc(''col_weather_covered_hours'') }} Physical Snowflake type: NUMBER.'
+  - name: hourly_coverage_pct
+    description: '{{ doc(''col_hourly_coverage_pct'') }} Physical Snowflake type: NUMBER.'
+- name: mart_daily_demand
+  description: 'Daily electricity demand statistics with coverage and complete UTC day indicators.
+
+    '
+  data_tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - balancing_authority_key
+        - grid_date_utc
+  columns:
+  - name: balancing_authority_key
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_balancing_authority_key'') }} Physical Snowflake type: TEXT.'
+  - name: grid_date_utc
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_grid_date_utc'') }} Physical Snowflake type: DATE.'
+  - name: balancing_authority
+    description: '{{ doc(''col_balancing_authority'') }} Physical Snowflake type: TEXT.'
+  - name: source_region
+    description: '{{ doc(''col_source_region'') }} Physical Snowflake type: TEXT.'
+  - name: expected_hours
+    description: '{{ doc(''col_expected_hours'') }} Physical Snowflake type: NUMBER.'
+  - name: observed_hours
+    description: '{{ doc(''col_observed_hours'') }} Physical Snowflake type: NUMBER.'
+  - name: valid_demand_hours
+    description: '{{ doc(''col_valid_demand_hours'') }} Physical Snowflake type: NUMBER.'
+  - name: avg_demand_mw
+    description: '{{ doc(''col_avg_demand_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: peak_demand_mw
+    description: '{{ doc(''col_peak_demand_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: min_demand_mw
+    description: '{{ doc(''col_min_demand_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: daily_demand_range_mw
+    description: '{{ doc(''col_daily_demand_range_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: demand_coverage_pct
+    description: '{{ doc(''col_demand_coverage_pct'') }} Physical Snowflake type: NUMBER.'
+  - name: is_complete_utc_day
+    description: '{{ doc(''col_is_complete_utc_day'') }} Physical Snowflake type: BOOLEAN.'
+- name: mart_forecast_accuracy
+  description: 'Daily electricity demand forecast accuracy including MAE, RMSE, MAPE and sample counts.
+
+    '
+  data_tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - balancing_authority_key
+        - grid_date_utc
+  columns:
+  - name: balancing_authority_key
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_balancing_authority_key'') }} Physical Snowflake type: TEXT.'
+  - name: grid_date_utc
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_grid_date_utc'') }} Physical Snowflake type: DATE.'
+  - name: balancing_authority
+    description: '{{ doc(''col_balancing_authority'') }} Physical Snowflake type: TEXT.'
+  - name: source_region
+    description: '{{ doc(''col_source_region'') }} Physical Snowflake type: TEXT.'
+  - name: observed_hours
+    description: '{{ doc(''col_observed_hours'') }} Physical Snowflake type: NUMBER.'
+  - name: paired_forecast_hours
+    description: '{{ doc(''col_paired_forecast_hours'') }} Physical Snowflake type: NUMBER.'
+  - name: mean_signed_error_mw
+    description: '{{ doc(''col_mean_signed_error_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: mae_mw
+    description: '{{ doc(''col_mae_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: rmse_mw
+    description: '{{ doc(''col_rmse_mw'') }} Physical Snowflake type: FLOAT.'
+  - name: mape_pct
+    description: '{{ doc(''col_mape_pct'') }} Physical Snowflake type: NUMBER.'
+  - name: mape_eligible_hours
+    description: '{{ doc(''col_mape_eligible_hours'') }} Physical Snowflake type: NUMBER.'
+- name: mart_fuel_generation
+  description: 'Daily reported fuel generation statistics preserving measurement variants and units.
+
+    '
+  data_tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - balancing_authority_key
+        - grid_date_utc
+        - measurement_key
+  columns:
+  - name: balancing_authority_key
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_balancing_authority_key'') }} Physical Snowflake type: TEXT.'
+  - name: grid_date_utc
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_grid_date_utc'') }} Physical Snowflake type: DATE.'
+  - name: measurement_key
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_measurement_key'') }} Physical Snowflake type: TEXT.'
+  - name: balancing_authority
+    description: '{{ doc(''col_balancing_authority'') }} Physical Snowflake type: TEXT.'
+  - name: source_region
+    description: '{{ doc(''col_source_region'') }} Physical Snowflake type: TEXT.'
+  - name: measurement_code
+    description: '{{ doc(''col_measurement_code'') }} Physical Snowflake type: TEXT.'
+  - name: measurement_variant
+    description: '{{ doc(''col_measurement_variant'') }} Physical Snowflake type: TEXT.'
+  - name: source_units
+    description: '{{ doc(''col_source_units'') }} Physical Snowflake type: TEXT.'
+  - name: reported_observations
+    description: '{{ doc(''col_reported_observations'') }} Physical Snowflake type: NUMBER.'
+  - name: observed_hours
+    description: '{{ doc(''col_observed_hours'') }} Physical Snowflake type: NUMBER.'
+  - name: numeric_observations
+    description: '{{ doc(''col_numeric_observations'') }} Physical Snowflake type: NUMBER.'
+  - name: negative_observations
+    description: '{{ doc(''col_negative_observations'') }} Physical Snowflake type: NUMBER.'
+  - name: avg_reported_generation_mw
+    description: '{{ doc(''col_avg_reported_generation_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: min_reported_generation_mw
+    description: '{{ doc(''col_min_reported_generation_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: max_reported_generation_mw
+    description: '{{ doc(''col_max_reported_generation_mw'') }} Physical Snowflake type: NUMBER.'
+- name: mart_weather_demand
+  description: 'Valid hourly electricity demand and temperature pairs for mapped weather stations.
+
+    '
+  data_tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - weather_station_key
+        - balancing_authority_key
+        - hour_key
+  columns:
+  - name: weather_station_key
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_weather_station_key'') }} Physical Snowflake type: TEXT.'
+  - name: balancing_authority_key
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_balancing_authority_key'') }} Physical Snowflake type: TEXT.'
+  - name: hour_key
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_hour_key'') }} Physical Snowflake type: NUMBER.'
+  - name: demand_mw
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_demand_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: avg_temperature_c
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_avg_temperature_c'') }} Physical Snowflake type: NUMBER.'
+  - name: balancing_authority
+    description: '{{ doc(''col_balancing_authority'') }} Physical Snowflake type: TEXT.'
+  - name: source_region
+    description: '{{ doc(''col_source_region'') }} Physical Snowflake type: TEXT.'
+  - name: hour_start_utc
+    description: '{{ doc(''col_hour_start_utc'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: station
+    description: '{{ doc(''col_station'') }} Physical Snowflake type: TEXT.'
+  - name: mapping_type
+    description: '{{ doc(''col_mapping_type'') }} Physical Snowflake type: TEXT.'
+  - name: avg_relative_humidity_pct
+    description: '{{ doc(''col_avg_relative_humidity_pct'') }} Physical Snowflake type: NUMBER.'
+  - name: avg_wind_speed_mps
+    description: '{{ doc(''col_avg_wind_speed_mps'') }} Physical Snowflake type: NUMBER.'
+  - name: weather_observation_count
+    description: '{{ doc(''col_weather_observation_count'') }} Physical Snowflake type: NUMBER.'
+  - name: weather_demand_pair_status
+    description: '{{ doc(''col_weather_demand_pair_status'') }} Physical Snowflake type: TEXT.'

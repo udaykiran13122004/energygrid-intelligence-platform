@@ -1,0 +1,22 @@
+-- EnergyGrid Intelligence Platform
+-- Milestone 9: dbt incremental history schema
+-- Execute using an authorized administrative role.
+
+USE ROLE ACCOUNTADMIN;
+
+CREATE SCHEMA IF NOT EXISTS ENERGYGRID.DBT_DEV_HISTORY
+    COMMENT = 'Incremental transfer history for EnergyGrid dbt development';
+
+GRANT USAGE
+    ON SCHEMA ENERGYGRID.DBT_DEV_HISTORY
+    TO ROLE ENERGYGRID_DBT;
+
+GRANT CREATE TABLE
+    ON SCHEMA ENERGYGRID.DBT_DEV_HISTORY
+    TO ROLE ENERGYGRID_DBT;
+
+GRANT CREATE VIEW
+    ON SCHEMA ENERGYGRID.DBT_DEV_HISTORY
+    TO ROLE ENERGYGRID_DBT;
+
+SHOW GRANTS ON SCHEMA ENERGYGRID.DBT_DEV_HISTORY;

@@ -1,0 +1,403 @@
+version: 2
+models:
+- name: stg_eia_bulk_region_observations
+  description: Typed staging view preserving source records and canonical transfer metadata.
+  data_tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - transfer_run_id
+        - transfer_file_name
+        - transfer_file_row_number
+  - unique_combination:
+      arguments:
+        columns:
+        - transfer_run_id
+        - observation_id
+  columns:
+  - name: transfer_run_id
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_run_id'') }} Physical Snowflake type: TEXT.'
+  - name: transfer_file_name
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_file_name'') }} Physical Snowflake type: TEXT.'
+  - name: transfer_file_row_number
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_file_row_number'') }} Physical Snowflake type: NUMBER.'
+  - name: transfer_file_content_key
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_file_content_key'') }} Physical Snowflake type: TEXT.'
+  - name: transfer_loaded_at
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_loaded_at'') }} Physical Snowflake type: TIMESTAMP_LTZ.'
+  - name: balancing_authority
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_balancing_authority'') }} Physical Snowflake type: TEXT.'
+  - name: hour_start_utc
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_hour_start_utc'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: hour_ending_utc
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_hour_ending_utc'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: observation_id
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_observation_id'') }} Physical Snowflake type: TEXT.'
+  - name: export_id
+    description: '{{ doc(''col_export_id'') }} Physical Snowflake type: TEXT.'
+  - name: source_file
+    description: '{{ doc(''col_source_file'') }} Physical Snowflake type: TEXT.'
+  - name: source_sha256
+    description: '{{ doc(''col_source_sha256'') }} Physical Snowflake type: TEXT.'
+  - name: source_schema_version
+    description: '{{ doc(''col_source_schema_version'') }} Physical Snowflake type: TEXT.'
+  - name: source_row_id
+    description: '{{ doc(''col_source_row_id'') }} Physical Snowflake type: TEXT.'
+  - name: source_record_sha256
+    description: '{{ doc(''col_source_record_sha256'') }} Physical Snowflake type: TEXT.'
+  - name: source_region
+    description: '{{ doc(''col_source_region'') }} Physical Snowflake type: TEXT.'
+  - name: measurement_type
+    description: '{{ doc(''col_measurement_type'') }} Physical Snowflake type: TEXT.'
+  - name: measurement_code
+    description: '{{ doc(''col_measurement_code'') }} Physical Snowflake type: TEXT.'
+  - name: source_column
+    description: '{{ doc(''col_source_column'') }} Physical Snowflake type: TEXT.'
+  - name: value_raw
+    description: '{{ doc(''col_value_raw'') }} Physical Snowflake type: TEXT.'
+  - name: value_mw
+    description: '{{ doc(''col_value_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: value_status
+    description: '{{ doc(''col_value_status'') }} Physical Snowflake type: TEXT.'
+  - name: source_units
+    description: '{{ doc(''col_source_units'') }} Physical Snowflake type: TEXT.'
+  - name: measurement_variant
+    description: '{{ doc(''col_measurement_variant'') }} Physical Snowflake type: TEXT.'
+- name: stg_eia_bulk_fuel_observations
+  description: Typed staging view preserving source records and canonical transfer metadata.
+  data_tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - transfer_run_id
+        - transfer_file_name
+        - transfer_file_row_number
+  - unique_combination:
+      arguments:
+        columns:
+        - transfer_run_id
+        - observation_id
+  columns:
+  - name: transfer_run_id
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_run_id'') }} Physical Snowflake type: TEXT.'
+  - name: transfer_file_name
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_file_name'') }} Physical Snowflake type: TEXT.'
+  - name: transfer_file_row_number
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_file_row_number'') }} Physical Snowflake type: NUMBER.'
+  - name: transfer_file_content_key
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_file_content_key'') }} Physical Snowflake type: TEXT.'
+  - name: transfer_loaded_at
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_loaded_at'') }} Physical Snowflake type: TIMESTAMP_LTZ.'
+  - name: balancing_authority
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_balancing_authority'') }} Physical Snowflake type: TEXT.'
+  - name: hour_start_utc
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_hour_start_utc'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: hour_ending_utc
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_hour_ending_utc'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: observation_id
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_observation_id'') }} Physical Snowflake type: TEXT.'
+  - name: export_id
+    description: '{{ doc(''col_export_id'') }} Physical Snowflake type: TEXT.'
+  - name: source_file
+    description: '{{ doc(''col_source_file'') }} Physical Snowflake type: TEXT.'
+  - name: source_sha256
+    description: '{{ doc(''col_source_sha256'') }} Physical Snowflake type: TEXT.'
+  - name: source_schema_version
+    description: '{{ doc(''col_source_schema_version'') }} Physical Snowflake type: TEXT.'
+  - name: source_row_id
+    description: '{{ doc(''col_source_row_id'') }} Physical Snowflake type: TEXT.'
+  - name: source_record_sha256
+    description: '{{ doc(''col_source_record_sha256'') }} Physical Snowflake type: TEXT.'
+  - name: source_region
+    description: '{{ doc(''col_source_region'') }} Physical Snowflake type: TEXT.'
+  - name: measurement_type
+    description: '{{ doc(''col_measurement_type'') }} Physical Snowflake type: TEXT.'
+  - name: measurement_code
+    description: '{{ doc(''col_measurement_code'') }} Physical Snowflake type: TEXT.'
+  - name: source_column
+    description: '{{ doc(''col_source_column'') }} Physical Snowflake type: TEXT.'
+  - name: value_raw
+    description: '{{ doc(''col_value_raw'') }} Physical Snowflake type: TEXT.'
+  - name: value_mw
+    description: '{{ doc(''col_value_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: value_status
+    description: '{{ doc(''col_value_status'') }} Physical Snowflake type: TEXT.'
+  - name: source_units
+    description: '{{ doc(''col_source_units'') }} Physical Snowflake type: TEXT.'
+  - name: measurement_variant
+    description: '{{ doc(''col_measurement_variant'') }} Physical Snowflake type: TEXT.'
+- name: stg_eia_bulk_hourly_analytics
+  description: Typed staging view preserving source records and canonical transfer metadata.
+  data_tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - transfer_run_id
+        - transfer_file_name
+        - transfer_file_row_number
+  - unique_combination:
+      arguments:
+        columns:
+        - transfer_run_id
+        - balancing_authority
+        - hour_ending_utc
+  columns:
+  - name: transfer_run_id
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_run_id'') }} Physical Snowflake type: TEXT.'
+  - name: transfer_file_name
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_file_name'') }} Physical Snowflake type: TEXT.'
+  - name: transfer_file_row_number
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_file_row_number'') }} Physical Snowflake type: NUMBER.'
+  - name: transfer_file_content_key
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_file_content_key'') }} Physical Snowflake type: TEXT.'
+  - name: transfer_loaded_at
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_loaded_at'') }} Physical Snowflake type: TIMESTAMP_LTZ.'
+  - name: balancing_authority
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_balancing_authority'') }} Physical Snowflake type: TEXT.'
+  - name: hour_start_utc
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_hour_start_utc'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: hour_ending_utc
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_hour_ending_utc'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: source_row_id
+    description: '{{ doc(''col_source_row_id'') }} Physical Snowflake type: TEXT.'
+  - name: export_id
+    description: '{{ doc(''col_export_id'') }} Physical Snowflake type: TEXT.'
+  - name: source_file
+    description: '{{ doc(''col_source_file'') }} Physical Snowflake type: TEXT.'
+  - name: source_schema_version
+    description: '{{ doc(''col_source_schema_version'') }} Physical Snowflake type: TEXT.'
+  - name: source_region
+    description: '{{ doc(''col_source_region'') }} Physical Snowflake type: TEXT.'
+  - name: demand_mw
+    description: '{{ doc(''col_demand_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: demand_forecast_mw
+    description: '{{ doc(''col_demand_forecast_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: regional_net_generation_mw
+    description: '{{ doc(''col_regional_net_generation_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: total_interchange_mw
+    description: '{{ doc(''col_total_interchange_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: forecast_error_mw
+    description: '{{ doc(''col_forecast_error_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: absolute_forecast_error_mw
+    description: '{{ doc(''col_absolute_forecast_error_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: absolute_percentage_error_pct
+    description: '{{ doc(''col_absolute_percentage_error_pct'') }} Physical Snowflake type: NUMBER.'
+  - name: forecast_status
+    description: '{{ doc(''col_forecast_status'') }} Physical Snowflake type: TEXT.'
+  - name: fuel_observation_count
+    description: '{{ doc(''col_fuel_observation_count'') }} Physical Snowflake type: NUMBER.'
+  - name: reported_fuel_generation_mw
+    description: '{{ doc(''col_reported_fuel_generation_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: reported_coal_mw
+    description: '{{ doc(''col_reported_coal_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: reported_natural_gas_mw
+    description: '{{ doc(''col_reported_natural_gas_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: reported_nuclear_mw
+    description: '{{ doc(''col_reported_nuclear_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: reported_oil_mw
+    description: '{{ doc(''col_reported_oil_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: reported_solar_mw
+    description: '{{ doc(''col_reported_solar_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: reported_wind_mw
+    description: '{{ doc(''col_reported_wind_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: reported_legacy_hydro_mw
+    description: '{{ doc(''col_reported_legacy_hydro_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: reported_hydro_excl_pump_mw
+    description: '{{ doc(''col_reported_hydro_excl_pump_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: reported_pumped_storage_mw
+    description: '{{ doc(''col_reported_pumped_storage_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: reported_battery_mw
+    description: '{{ doc(''col_reported_battery_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: reported_geothermal_mw
+    description: '{{ doc(''col_reported_geothermal_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: negative_fuel_observation_count
+    description: '{{ doc(''col_negative_fuel_observation_count'') }} Physical Snowflake type: NUMBER.'
+  - name: fuel_coverage_status
+    description: '{{ doc(''col_fuel_coverage_status'') }} Physical Snowflake type: TEXT.'
+  - name: reported_generation_difference_mw
+    description: '{{ doc(''col_reported_generation_difference_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: previous_observed_hour_utc
+    description: '{{ doc(''col_previous_observed_hour_utc'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: previous_observed_demand_mw
+    description: '{{ doc(''col_previous_observed_demand_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: elapsed_seconds
+    description: '{{ doc(''col_elapsed_seconds'') }} Physical Snowflake type: NUMBER.'
+  - name: elapsed_hours
+    description: '{{ doc(''col_elapsed_hours'') }} Physical Snowflake type: FLOAT.'
+  - name: temporal_status
+    description: '{{ doc(''col_temporal_status'') }} Physical Snowflake type: TEXT.'
+  - name: missing_hours_before
+    description: '{{ doc(''col_missing_hours_before'') }} Physical Snowflake type: NUMBER.'
+  - name: demand_change_1h_mw
+    description: '{{ doc(''col_demand_change_1h_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: demand_24h_ago_mw
+    description: '{{ doc(''col_demand_24h_ago_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: demand_change_24h_mw
+    description: '{{ doc(''col_demand_change_24h_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: rolling_24h_source_count
+    description: '{{ doc(''col_rolling_24h_source_count'') }} Physical Snowflake type: NUMBER.'
+  - name: rolling_24h_demand_count
+    description: '{{ doc(''col_rolling_24h_demand_count'') }} Physical Snowflake type: NUMBER.'
+  - name: rolling_24h_partial_avg_mw
+    description: '{{ doc(''col_rolling_24h_partial_avg_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: rolling_24h_avg_demand_mw
+    description: '{{ doc(''col_rolling_24h_avg_demand_mw'') }} Physical Snowflake type: NUMBER.'
+  - name: weather_proxy_station
+    description: '{{ doc(''col_weather_proxy_station'') }} Physical Snowflake type: TEXT.'
+  - name: weather_mapping_type
+    description: '{{ doc(''col_weather_mapping_type'') }} Physical Snowflake type: TEXT.'
+  - name: weather_observation_count
+    description: '{{ doc(''col_weather_observation_count'') }} Physical Snowflake type: NUMBER.'
+  - name: weather_avg_temperature_c
+    description: '{{ doc(''col_weather_avg_temperature_c'') }} Physical Snowflake type: NUMBER.'
+  - name: weather_min_temperature_c
+    description: '{{ doc(''col_weather_min_temperature_c'') }} Physical Snowflake type: FLOAT.'
+  - name: weather_max_temperature_c
+    description: '{{ doc(''col_weather_max_temperature_c'') }} Physical Snowflake type: FLOAT.'
+  - name: weather_avg_humidity_pct
+    description: '{{ doc(''col_weather_avg_humidity_pct'') }} Physical Snowflake type: NUMBER.'
+  - name: weather_avg_wind_speed_mps
+    description: '{{ doc(''col_weather_avg_wind_speed_mps'') }} Physical Snowflake type: NUMBER.'
+  - name: weather_coverage_status
+    description: '{{ doc(''col_weather_coverage_status'') }} Physical Snowflake type: TEXT.'
+  - name: weather_demand_pair_status
+    description: '{{ doc(''col_weather_demand_pair_status'') }} Physical Snowflake type: TEXT.'
+- name: stg_weather_hourly
+  description: Typed staging view preserving source records and canonical transfer metadata.
+  data_tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - transfer_run_id
+        - transfer_file_name
+        - transfer_file_row_number
+  - unique_combination:
+      arguments:
+        columns:
+        - transfer_run_id
+        - station
+        - balancing_authority
+        - hour_ending_utc
+  columns:
+  - name: transfer_run_id
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_run_id'') }} Physical Snowflake type: TEXT.'
+  - name: transfer_file_name
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_file_name'') }} Physical Snowflake type: TEXT.'
+  - name: transfer_file_row_number
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_file_row_number'') }} Physical Snowflake type: NUMBER.'
+  - name: transfer_file_content_key
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_file_content_key'') }} Physical Snowflake type: TEXT.'
+  - name: transfer_loaded_at
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_transfer_loaded_at'') }} Physical Snowflake type: TIMESTAMP_LTZ.'
+  - name: balancing_authority
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_balancing_authority'') }} Physical Snowflake type: TEXT.'
+  - name: hour_start_utc
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_hour_start_utc'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: hour_ending_utc
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_hour_ending_utc'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: station
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_station'') }} Physical Snowflake type: TEXT.'
+  - name: observation_count
+    description: '{{ doc(''col_observation_count'') }} Physical Snowflake type: NUMBER.'
+  - name: first_observation_utc
+    description: '{{ doc(''col_first_observation_utc'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: last_observation_utc
+    description: '{{ doc(''col_last_observation_utc'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: avg_temperature_c
+    description: '{{ doc(''col_avg_temperature_c'') }} Physical Snowflake type: NUMBER.'
+  - name: min_temperature_c
+    description: '{{ doc(''col_min_temperature_c'') }} Physical Snowflake type: FLOAT.'
+  - name: max_temperature_c
+    description: '{{ doc(''col_max_temperature_c'') }} Physical Snowflake type: FLOAT.'
+  - name: avg_dew_point_c
+    description: '{{ doc(''col_avg_dew_point_c'') }} Physical Snowflake type: NUMBER.'
+  - name: avg_relative_humidity_pct
+    description: '{{ doc(''col_avg_relative_humidity_pct'') }} Physical Snowflake type: NUMBER.'
+  - name: avg_wind_speed_mps
+    description: '{{ doc(''col_avg_wind_speed_mps'') }} Physical Snowflake type: NUMBER.'
+  - name: valid_temperature_count
+    description: '{{ doc(''col_valid_temperature_count'') }} Physical Snowflake type: NUMBER.'
+  - name: valid_wind_speed_count
+    description: '{{ doc(''col_valid_wind_speed_count'') }} Physical Snowflake type: NUMBER.'
+  - name: valid_wind_direction_count
+    description: '{{ doc(''col_valid_wind_direction_count'') }} Physical Snowflake type: NUMBER.'
+  - name: valid_precipitation_count
+    description: '{{ doc(''col_valid_precipitation_count'') }} Physical Snowflake type: NUMBER.'
+  - name: trace_precipitation_count
+    description: '{{ doc(''col_trace_precipitation_count'') }} Physical Snowflake type: NUMBER.'
+  - name: missing_precipitation_count
+    description: '{{ doc(''col_missing_precipitation_count'') }} Physical Snowflake type: NUMBER.'
+  - name: source_export_ids
+    description: '{{ doc(''col_source_export_ids'') }} Physical Snowflake type: ARRAY.'
+  - name: mapping_type
+    description: '{{ doc(''col_mapping_type'') }} Physical Snowflake type: TEXT.'

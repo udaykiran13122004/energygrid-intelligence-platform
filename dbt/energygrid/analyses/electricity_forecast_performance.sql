@@ -1,0 +1,38 @@
+-- 2. Electricity demand forecast performance
+-- Weighted metrics across daily aggregates
+
+SELECT
+    BALANCING_AUTHORITY,
+    SOURCE_REGION,
+
+    SUM(PAIRED_FORECAST_HOURS)
+        AS PAIRED_HOURS,
+
+    ROUND(
+        SUM(MAE_MW * PAIRED_FORECAST_HOURS)
+        / NULLIF(SUM(PAIRED_FORECAST_HOURS), 0),
+        2
+    ) AS WEIGHTED_MAE_MW,
+
+    ROUND(
+        SQRT(
+            SUM(POWER(RMSE_MW, 2) * PAIRED_FORECAST_HOURS)
+            / NULLIF(SUM(PAIRED_FORECAST_HOURS), 0)
+        ),
+        2
+    ) AS WEIGHTED_RMSE_MW,
+
+    ROUND(
+        SUM(MAPE_PCT * MAPE_ELIGIBLE_HOURS)
+        / NULLIF(SUM(MAPE_ELIGIBLE_HOURS), 0),
+        4
+    ) AS WEIGHTED_MAPE_PCT
+
+FROM {{ ref('mart_forecast_accuracy') }}
+
+GROUP BY 1, 2
+HAVING SUM(PAIRED_FORECAST_HOURS) >= 1000
+AND SUM(MAPE_ELIGIBLE_HOURS) >= 1000
+
+ORDER BY WEIGHTED_MAPE_PCT DESC
+LIMIT 10

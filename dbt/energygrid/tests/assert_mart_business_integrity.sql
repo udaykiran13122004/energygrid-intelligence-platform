@@ -1,0 +1,106 @@
+WITH violations AS (
+
+    SELECT
+        'grid_reliability_invalid_metrics' AS check_name,
+        COUNT(*) AS failure_count
+
+    FROM {{ ref('mart_grid_reliability') }}
+
+    WHERE EXPECTED_HOURS NOT BETWEEN 1 AND 24
+       OR OBSERVED_HOURS NOT BETWEEN 0 AND EXPECTED_HOURS
+       OR MISSING_HOURS <> EXPECTED_HOURS - OBSERVED_HOURS
+       OR VALID_DEMAND_HOURS NOT BETWEEN 0 AND OBSERVED_HOURS
+       OR OBSERVED_HOURS_WITHOUT_DEMAND <>
+          OBSERVED_HOURS - VALID_DEMAND_HOURS
+       OR PAIRED_FORECAST_HOURS NOT BETWEEN 0 AND OBSERVED_HOURS
+       OR FUEL_COVERED_HOURS NOT BETWEEN 0 AND OBSERVED_HOURS
+       OR WEATHER_COVERED_HOURS NOT BETWEEN 0 AND OBSERVED_HOURS
+       OR HOURLY_COVERAGE_PCT IS NULL
+       OR HOURLY_COVERAGE_PCT NOT BETWEEN 0 AND 100
+
+    UNION ALL
+
+    SELECT
+        'daily_demand_invalid_metrics',
+        COUNT(*)
+
+    FROM {{ ref('mart_daily_demand') }}
+
+    WHERE DEMAND_COVERAGE_PCT IS NULL
+       OR DEMAND_COVERAGE_PCT NOT BETWEEN 0 AND 100
+       OR VALID_DEMAND_HOURS NOT BETWEEN 0 AND OBSERVED_HOURS
+       OR PEAK_DEMAND_MW < MIN_DEMAND_MW
+       OR AVG_DEMAND_MW > PEAK_DEMAND_MW
+       OR AVG_DEMAND_MW < MIN_DEMAND_MW
+       OR DAILY_DEMAND_RANGE_MW < 0
+       OR (
+           VALID_DEMAND_HOURS > 0
+           AND (
+               AVG_DEMAND_MW IS NULL
+               OR PEAK_DEMAND_MW IS NULL
+               OR MIN_DEMAND_MW IS NULL
+           )
+       )
+       OR IS_COMPLETE_UTC_DAY IS DISTINCT FROM (
+           EXPECTED_HOURS = 24
+           AND VALID_DEMAND_HOURS = 24
+       )
+
+    UNION ALL
+
+    SELECT
+        'forecast_accuracy_invalid_metrics',
+        COUNT(*)
+
+    FROM {{ ref('mart_forecast_accuracy') }}
+
+    WHERE PAIRED_FORECAST_HOURS
+          NOT BETWEEN 0 AND OBSERVED_HOURS
+       OR MAPE_ELIGIBLE_HOURS
+          NOT BETWEEN 0 AND PAIRED_FORECAST_HOURS
+       OR MAE_MW < 0
+       OR RMSE_MW < 0
+       OR MAPE_PCT < 0
+       OR RMSE_MW + 0.000001 < MAE_MW
+
+    UNION ALL
+
+    SELECT
+        'fuel_generation_invalid_metrics',
+        COUNT(*)
+
+    FROM {{ ref('mart_fuel_generation') }}
+
+    WHERE REPORTED_OBSERVATIONS <= 0
+       OR OBSERVED_HOURS NOT BETWEEN 1 AND 24
+       OR NUMERIC_OBSERVATIONS
+          NOT BETWEEN 0 AND REPORTED_OBSERVATIONS
+       OR NEGATIVE_OBSERVATIONS
+          NOT BETWEEN 0 AND NUMERIC_OBSERVATIONS
+       OR MIN_REPORTED_GENERATION_MW >
+          MAX_REPORTED_GENERATION_MW
+       OR AVG_REPORTED_GENERATION_MW <
+          MIN_REPORTED_GENERATION_MW
+       OR AVG_REPORTED_GENERATION_MW >
+          MAX_REPORTED_GENERATION_MW
+
+    UNION ALL
+
+    SELECT
+        'weather_demand_invalid_metrics',
+        COUNT(*)
+
+    FROM {{ ref('mart_weather_demand') }}
+
+    WHERE DEMAND_MW IS NULL
+       OR AVG_TEMPERATURE_C IS NULL
+       OR WEATHER_OBSERVATION_COUNT IS NULL
+       OR WEATHER_OBSERVATION_COUNT <= 0
+       OR AVG_RELATIVE_HUMIDITY_PCT NOT BETWEEN 0 AND 100
+       OR AVG_WIND_SPEED_MPS < 0
+
+)
+
+SELECT *
+FROM violations
+WHERE failure_count > 0

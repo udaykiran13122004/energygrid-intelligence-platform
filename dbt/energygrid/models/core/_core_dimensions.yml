@@ -1,0 +1,147 @@
+version: 2
+models:
+- name: dim_balancing_authority
+  description: 'Grid balancing authority dimension with deterministic SHA-256 surrogate keys.
+
+    '
+  columns:
+  - name: balancing_authority_key
+    data_tests:
+    - unique
+    - not_null
+    description: '{{ doc(''col_balancing_authority_key'') }} Physical Snowflake type: TEXT.'
+  - name: balancing_authority
+    data_tests:
+    - unique
+    - not_null
+    description: '{{ doc(''col_balancing_authority'') }} Physical Snowflake type: TEXT.'
+  - name: source_transfer_run_id
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_source_transfer_run_id'') }} Physical Snowflake type: TEXT.'
+  - name: source_region
+    description: '{{ doc(''col_source_region'') }} Physical Snowflake type: TEXT.'
+  - name: observed_region_count
+    description: '{{ doc(''col_observed_region_count'') }} Physical Snowflake type: NUMBER.'
+- name: dim_utc_hour
+  description: 'Continuous UTC hourly calendar dimension covering the selected ingestion transfer.
+
+    '
+  columns:
+  - name: hour_key
+    data_tests:
+    - unique
+    - not_null
+    description: '{{ doc(''col_hour_key'') }} Physical Snowflake type: NUMBER.'
+  - name: hour_start_utc
+    data_tests:
+    - unique
+    - not_null
+    description: '{{ doc(''col_hour_start_utc'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: hour_ending_utc
+    data_tests:
+    - unique
+    - not_null
+    description: '{{ doc(''col_hour_ending_utc'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: source_transfer_run_id
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_source_transfer_run_id'') }} Physical Snowflake type: TEXT.'
+  - name: calendar_date
+    description: '{{ doc(''col_calendar_date'') }} Physical Snowflake type: DATE.'
+  - name: calendar_year
+    description: '{{ doc(''col_calendar_year'') }} Physical Snowflake type: NUMBER.'
+  - name: calendar_quarter
+    description: '{{ doc(''col_calendar_quarter'') }} Physical Snowflake type: NUMBER.'
+  - name: calendar_month
+    description: '{{ doc(''col_calendar_month'') }} Physical Snowflake type: NUMBER.'
+  - name: day_of_month
+    description: '{{ doc(''col_day_of_month'') }} Physical Snowflake type: NUMBER.'
+  - name: hour_of_day
+    description: '{{ doc(''col_hour_of_day'') }} Physical Snowflake type: NUMBER.'
+  - name: iso_day_of_week
+    description: '{{ doc(''col_iso_day_of_week'') }} Physical Snowflake type: NUMBER.'
+  - name: iso_week
+    description: '{{ doc(''col_iso_week'') }} Physical Snowflake type: NUMBER.'
+  - name: iso_week_year
+    description: '{{ doc(''col_iso_week_year'') }} Physical Snowflake type: NUMBER.'
+  - name: day_name
+    description: '{{ doc(''col_day_name'') }} Physical Snowflake type: TEXT.'
+  - name: month_name
+    description: '{{ doc(''col_month_name'') }} Physical Snowflake type: TEXT.'
+  - name: is_weekend
+    description: '{{ doc(''col_is_weekend'') }} Physical Snowflake type: BOOLEAN.'
+- name: dim_measurement
+  description: 'Canonical measurement definitions for regional and fuel electricity observations.
+
+    '
+  data_tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - dataset
+        - measurement_type
+        - measurement_code
+        - measurement_variant
+        - source_units
+  columns:
+  - name: measurement_key
+    data_tests:
+    - unique
+    - not_null
+    description: '{{ doc(''col_measurement_key'') }} Physical Snowflake type: TEXT.'
+  - name: dataset
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - region
+          - fuel
+    description: '{{ doc(''col_dataset'') }} Physical Snowflake type: TEXT.'
+  - name: source_transfer_run_id
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_source_transfer_run_id'') }} Physical Snowflake type: TEXT.'
+  - name: measurement_type
+    description: '{{ doc(''col_measurement_type'') }} Physical Snowflake type: TEXT.'
+  - name: measurement_code
+    description: '{{ doc(''col_measurement_code'') }} Physical Snowflake type: TEXT.'
+  - name: measurement_variant
+    description: '{{ doc(''col_measurement_variant'') }} Physical Snowflake type: TEXT.'
+  - name: source_units
+    description: '{{ doc(''col_source_units'') }} Physical Snowflake type: TEXT.'
+- name: dim_weather_station
+  description: 'Weather station to balancing authority mapping dimension.
+
+    '
+  data_tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - station
+        - balancing_authority
+  columns:
+  - name: weather_station_key
+    data_tests:
+    - unique
+    - not_null
+    description: '{{ doc(''col_weather_station_key'') }} Physical Snowflake type: TEXT.'
+  - name: station
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_station'') }} Physical Snowflake type: TEXT.'
+  - name: balancing_authority
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_balancing_authority'') }} Physical Snowflake type: TEXT.'
+  - name: balancing_authority_key
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_balancing_authority_key'') }} Physical Snowflake type: TEXT.'
+  - name: source_transfer_run_id
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_source_transfer_run_id'') }} Physical Snowflake type: TEXT.'
+  - name: mapping_type
+    description: '{{ doc(''col_mapping_type'') }} Physical Snowflake type: TEXT.'

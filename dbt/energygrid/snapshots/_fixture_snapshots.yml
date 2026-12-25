@@ -1,0 +1,23 @@
+version: 2
+
+snapshots:
+
+  - name: snap_fixture_scd_authority
+
+    description: >
+      Isolated integration fixture for validating
+      dbt SCD Type 2 snapshot behavior.
+
+    relation: ref('fixture_scd_authority')
+
+    config:
+      enabled: "{{ var('enable_scd_fixture', false) }}"
+      schema: snapshots
+      unique_key: balancing_authority_key
+      strategy: check
+      check_cols:
+        - source_region
+        - observed_region_count
+      hard_deletes: ignore
+      tags:
+        - integration_fixture

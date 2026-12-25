@@ -1,0 +1,35 @@
+version: 2
+
+analyses:
+
+  - name: highest_electricity_demand
+    description: >
+      Identifies the highest reported electricity demand
+      across balancing authorities using the daily demand
+      analytical mart. Reported source anomalies must be
+      considered before interpreting extreme values.
+
+  - name: electricity_forecast_performance
+    description: >
+      Evaluates electricity demand forecast performance
+      across balancing authorities using forecast error
+      metrics and available paired observations.
+
+  - name: generation_by_fuel
+    description: >
+      Analyzes reported electricity generation across
+      fuel categories and balancing authorities using
+      the fuel generation analytical mart.
+
+  - name: historical_grid_coverage
+    description: >
+      Evaluates historical electricity grid observation
+      coverage and temporal completeness across
+      balancing authorities.
+
+  - name: weather_demand_correlation
+    description: >
+      Examines the statistical relationship between
+      electricity demand and observed temperature using
+      matched hourly weather and electricity records.
+      Correlation does not establish causation.
