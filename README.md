@@ -162,3 +162,33 @@ weather ingestion remains pending.
 
 See the [Databricks Lakehouse documentation](docs/databricks_lakehouse.md) for implementation details,
 reproducibility and validation limitations.
+
+## Advanced Apache Spark Engineering
+
+The EnergyGrid Intelligence Platform processes real-world
+EIA-930 electricity data using distributed Spark transformations
+and Delta Lake on Databricks.
+
+### Verified engineering results
+
+| Metric | Result |
+|---|---:|
+| Original source measurements | 9,215,866 |
+| Hourly analytical records | 1,067,976 |
+| Balancing authorities | 62 |
+| Analytical table columns | 55 |
+| Silver observation content mismatches | 0 |
+| Largest skewed partition row count reduction | 81.22% |
+| Performance benchmark executions | 30 |
+| Benchmark result mismatches | 0 |
+| Passing local regression tests | 227 |
+
+Implemented capabilities include schema evolution, distributed
+wide-to-long transformations, advanced temporal analytics,
+deterministic salting, join strategy comparison, execution
+plan inspection, and reproducible performance benchmarking.
+
+Performance results are workload-specific and are supported
+by checksum-verified audit evidence.
+
+[Read the complete Spark engineering documentation](docs/spark_milestone_7.md).
