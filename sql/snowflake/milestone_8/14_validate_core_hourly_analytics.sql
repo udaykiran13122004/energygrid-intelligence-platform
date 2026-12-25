@@ -75,7 +75,7 @@ WITH validation AS (
             OR h.HOUR_KEY IS NULL
             OR f.BALANCING_AUTHORITY IS DISTINCT FROM b.BALANCING_AUTHORITY
             OR f.HOUR_START_UTC IS DISTINCT FROM h.HOUR_START_UTC
-            OR 
+            OR
             (
                 f.WEATHER_PROXY_STATION IS NOT NULL
                 AND (
