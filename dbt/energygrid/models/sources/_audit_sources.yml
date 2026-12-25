@@ -1,0 +1,48 @@
+version: 2
+sources:
+- name: audit
+  database: ENERGYGRID
+  schema: AUDIT
+  description: 'Ingestion reconciliation metadata used to validate complete and successfully transferred
+    datasets.
+
+    '
+  tables:
+  - name: ingestion_reconciliation
+    identifier: INGESTION_RECONCILIATION
+    description: 'Dataset-level reconciliation results for each EnergyGrid transfer run.
+
+      '
+    columns:
+    - name: transfer_run_id
+      description: '{{ doc(''col_transfer_run_id'') }} Physical Snowflake type: TEXT.'
+    - name: source_export_id
+      description: '{{ doc(''col_source_export_id'') }} Physical Snowflake type: TEXT.'
+    - name: manifest_sha256
+      description: '{{ doc(''col_manifest_sha256'') }} Physical Snowflake type: TEXT.'
+    - name: dataset
+      description: '{{ doc(''col_dataset'') }} Physical Snowflake type: TEXT.'
+    - name: target_table
+      description: '{{ doc(''col_target_table'') }} Physical Snowflake type: TEXT.'
+    - name: expected_files
+      description: '{{ doc(''col_expected_files'') }} Physical Snowflake type: NUMBER.'
+    - name: loaded_files
+      description: '{{ doc(''col_loaded_files'') }} Physical Snowflake type: NUMBER.'
+    - name: expected_records
+      description: '{{ doc(''col_expected_records'') }} Physical Snowflake type: NUMBER.'
+    - name: loaded_records
+      description: '{{ doc(''col_loaded_records'') }} Physical Snowflake type: NUMBER.'
+    - name: invalid_file_row_keys
+      description: '{{ doc(''col_invalid_file_row_keys'') }} Physical Snowflake type: NUMBER.'
+    - name: missing_metadata_records
+      description: '{{ doc(''col_missing_metadata_records'') }} Physical Snowflake type: NUMBER.'
+    - name: unmatched_records
+      description: '{{ doc(''col_unmatched_records'') }} Physical Snowflake type: NUMBER.'
+    - name: content_mismatched_records
+      description: '{{ doc(''col_content_mismatched_records'') }} Physical Snowflake type: NUMBER.'
+    - name: content_validation_log_sha256
+      description: '{{ doc(''col_content_validation_log_sha256'') }} Physical Snowflake type: TEXT.'
+    - name: audited_at
+      description: '{{ doc(''col_audited_at'') }} Physical Snowflake type: TIMESTAMP_LTZ.'
+    - name: status
+      description: '{{ doc(''col_status'') }} Physical Snowflake type: TEXT.'

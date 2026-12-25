@@ -1,0 +1,81 @@
+version: 2
+snapshots:
+- name: snap_balancing_authority
+  description: 'SCD Type 2 history of balancing authority regional classification attributes.
+
+    '
+  relation: ref('dim_balancing_authority')
+  config:
+    schema: snapshots
+    unique_key: balancing_authority_key
+    strategy: check
+    check_cols:
+    - source_region
+    - observed_region_count
+    hard_deletes: ignore
+  columns:
+  - name: balancing_authority_key
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_balancing_authority_key'') }} Physical Snowflake type: TEXT.'
+  - name: dbt_scd_id
+    data_tests:
+    - not_null
+    - unique
+    description: '{{ doc(''col_dbt_scd_id'') }} Physical Snowflake type: TEXT.'
+  - name: dbt_valid_from
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_dbt_valid_from'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: balancing_authority
+    description: '{{ doc(''col_balancing_authority'') }} Physical Snowflake type: TEXT.'
+  - name: source_region
+    description: '{{ doc(''col_source_region'') }} Physical Snowflake type: TEXT.'
+  - name: observed_region_count
+    description: '{{ doc(''col_observed_region_count'') }} Physical Snowflake type: NUMBER.'
+  - name: source_transfer_run_id
+    description: '{{ doc(''col_source_transfer_run_id'') }} Physical Snowflake type: TEXT.'
+  - name: dbt_updated_at
+    description: '{{ doc(''col_dbt_updated_at'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: dbt_valid_to
+    description: '{{ doc(''col_dbt_valid_to'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+- name: snap_weather_station
+  description: 'SCD Type 2 history of weather station mapping attributes.
+
+    '
+  relation: ref('dim_weather_station')
+  config:
+    schema: snapshots
+    unique_key: weather_station_key
+    strategy: check
+    check_cols:
+    - mapping_type
+    hard_deletes: ignore
+  columns:
+  - name: weather_station_key
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_weather_station_key'') }} Physical Snowflake type: TEXT.'
+  - name: dbt_scd_id
+    data_tests:
+    - not_null
+    - unique
+    description: '{{ doc(''col_dbt_scd_id'') }} Physical Snowflake type: TEXT.'
+  - name: dbt_valid_from
+    data_tests:
+    - not_null
+    description: '{{ doc(''col_dbt_valid_from'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: station
+    description: '{{ doc(''col_station'') }} Physical Snowflake type: TEXT.'
+  - name: balancing_authority_key
+    description: '{{ doc(''col_balancing_authority_key'') }} Physical Snowflake type: TEXT.'
+  - name: balancing_authority
+    description: '{{ doc(''col_balancing_authority'') }} Physical Snowflake type: TEXT.'
+  - name: mapping_type
+    description: '{{ doc(''col_mapping_type'') }} Physical Snowflake type: TEXT.'
+  - name: source_transfer_run_id
+    description: '{{ doc(''col_source_transfer_run_id'') }} Physical Snowflake type: TEXT.'
+  - name: dbt_updated_at
+    description: '{{ doc(''col_dbt_updated_at'') }} Physical Snowflake type: TIMESTAMP_NTZ.'
+  - name: dbt_valid_to
+    description: '{{ doc(''col_dbt_valid_to'') }} Physical Snowflake type: TIMESTAMP_NTZ.'

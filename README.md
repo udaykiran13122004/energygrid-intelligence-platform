@@ -192,3 +192,49 @@ Performance results are workload-specific and are supported
 by checksum-verified audit evidence.
 
 [Read the complete Spark engineering documentation](docs/spark_milestone_7.md).
+
+## Milestone 9 - dbt Transformation Platform
+
+- 25 dbt transformation models
+- 159 configured data quality tests
+- 4 incremental history tables
+- 2 SCD Type 2 snapshots
+- 5 analytical marts
+- 5 business analyses
+- 10,285,330 reconciled source records
+- 153 centralized glossary definitions
+- 100% documentation coverage across 813 physical columns
+- Validated DAG with 37 non-test resources and 56 edges
+
+See the [Milestone 9 operational guide](docs/milestone_9_dbt_transformations.md)
+for architecture, execution and operational limitations.
+
+### Milestone 9 Validation Results
+
+| Engineering metric | Result |
+| --- | ---: |
+| Reconciled source records | 10,285,330 |
+| Reconciled source files | 25 |
+| dbt transformation models | 25 |
+| Incremental history tables | 4 |
+| SCD Type 2 snapshots | 2 |
+| Analytical marts | 5 |
+| Business analyses | 5 |
+| Passing dbt data tests | 159 |
+| Passing Python regression tests | 227 |
+| Total passing regression tests | 386 |
+| Successful build and test operations | 413 |
+| Legacy relations validated | 13 |
+| Exact legacy analytical rows matched | 10,656,885 |
+| Legacy schema differences | 0 |
+| Legacy row-level mismatches | 0 |
+| Documented physical columns | 813 |
+| Centralized glossary definitions | 153 |
+| Circular DAG dependencies | 0 |
+
+The dbt migration achieved exact full-row data parity
+with the original Snowflake dimensions, facts and
+analytical marts for the validated transfer.
+
+Detailed documentation:
+[Milestone 9 - dbt Transformations](docs/milestone_9_dbt_transformations.md)

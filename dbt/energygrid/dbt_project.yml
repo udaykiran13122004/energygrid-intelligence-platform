@@ -1,0 +1,47 @@
+name: energygrid
+version: '1.0.0'
+config-version: 2
+
+profile: energygrid
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - target
+  - dbt_packages
+
+models:
+  energygrid:
+    staging:
+      +schema: staging
+      +materialized: view
+
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+
+    core:
+      +schema: core
+      +materialized: table
+
+    marts:
+      +schema: mart
+      +materialized: view
+
+snapshots:
+  energygrid:
+    +schema: snapshots
+
+docs-paths:
+- models
+- seeds
+- snapshots
+- analyses
+- macros
+- tests
+- docs

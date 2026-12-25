@@ -1,0 +1,45 @@
+WITH daily_demand AS (
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_START_UTC::DATE AS GRID_DATE_UTC,
+
+        AVG(DEMAND_MW) AS AVG_DEMAND_MW,
+        MAX(DEMAND_MW) AS PEAK_DEMAND_MW,
+        MIN(DEMAND_MW) AS MIN_DEMAND_MW,
+
+        MAX(DEMAND_MW) - MIN(DEMAND_MW)
+            AS DAILY_DEMAND_RANGE_MW
+
+    FROM {{ ref('fct_hourly_analytics') }}
+    GROUP BY 1, 2
+)
+SELECT
+    r.BALANCING_AUTHORITY_KEY,
+    r.BALANCING_AUTHORITY,
+    r.SOURCE_REGION,
+    r.GRID_DATE_UTC,
+
+    r.EXPECTED_HOURS,
+    r.OBSERVED_HOURS,
+    r.VALID_DEMAND_HOURS,
+
+    d.AVG_DEMAND_MW,
+    d.PEAK_DEMAND_MW,
+    d.MIN_DEMAND_MW,
+    d.DAILY_DEMAND_RANGE_MW,
+
+    ROUND(
+        100.0 * r.VALID_DEMAND_HOURS
+            / NULLIF(r.EXPECTED_HOURS, 0),
+        4
+    ) AS DEMAND_COVERAGE_PCT,
+
+    r.EXPECTED_HOURS = 24
+        AND r.VALID_DEMAND_HOURS = 24
+        AS IS_COMPLETE_UTC_DAY
+
+FROM {{ ref('mart_grid_reliability') }} r
+
+LEFT JOIN daily_demand d
+    ON r.BALANCING_AUTHORITY_KEY = d.BALANCING_AUTHORITY_KEY
+    AND r.GRID_DATE_UTC = d.GRID_DATE_UTC
