@@ -1,0 +1,127 @@
+version: 2
+
+models:
+  - name: int_hourly_anomaly_signals
+
+    description: >
+      Reusable hourly evaluation of statistical demand anomalies,
+      demand ramp anomalies, forecast errors and reported grid
+      balance discrepancies. Combines validated analytical context
+      and historical baseline models. Null severity indicates
+      that a signal is not eligible for evaluation.
+      Severity zero indicates routine behavior, one indicates
+      moderate or significant behavior, and two indicates
+      extreme behavior. These classifications are analytical
+      investigation indicators, not confirmed grid outages.
+
+    columns:
+
+      - name: BALANCING_AUTHORITY_KEY
+        description: Balancing authority surrogate key.
+        data_tests:
+          - not_null
+
+      - name: HOUR_KEY
+        description: UTC observation hour surrogate key.
+        data_tests:
+          - not_null
+
+      - name: BASELINE_STATUS
+        description: Historical baseline availability classification.
+        data_tests:
+          - not_null
+
+      - name: BASELINE_RULE_VERSION
+        description: Version of the historical baseline methodology.
+        data_tests:
+          - not_null
+
+      - name: RAMP_MW
+        description: Current demand minus preceding consecutive hourly demand.
+
+      - name: FORECAST_ERROR_MW
+        description: Observed demand minus forecast demand.
+
+      - name: FORECAST_BIAS_MW
+        description: Forecast demand minus observed demand.
+
+      - name: ABSOLUTE_FORECAST_ERROR_MW
+        description: Absolute magnitude of eligible forecast error.
+
+      - name: ABSOLUTE_PERCENTAGE_ERROR_PCT
+        description: Absolute error as a percentage of positive observed demand.
+
+      - name: GRID_RESIDUAL_MW
+        description: Net generation minus net interchange minus reported demand.
+
+      - name: STATISTICAL_CLASSIFICATION
+        description: Historical IQR-based classification of observed demand.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - DEMAND_QUALITY_EXCLUDED
+                  - BASELINE_UNAVAILABLE
+                  - NORMAL
+                  - MODERATE_HIGH
+                  - MODERATE_LOW
+                  - EXTREME_HIGH
+                  - EXTREME_LOW
+
+      - name: STATISTICAL_SEVERITY
+        description: Nullable statistical demand anomaly severity.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2]
+                quote: false
+
+      - name: RAMP_SEVERITY
+        description: Nullable hourly demand ramp severity.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2]
+                quote: false
+
+      - name: FORECAST_SEVERITY
+        description: Nullable forecast error severity.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2]
+                quote: false
+
+      - name: GRID_BALANCE_SEVERITY
+        description: Nullable reported grid balance discrepancy severity.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2]
+                quote: false
+
+      - name: RAMP_DIRECTION
+        description: Direction of the eligible demand ramp.
+        data_tests:
+          - not_null
+
+      - name: FORECAST_DIRECTION
+        description: Direction of the eligible observed versus forecast error.
+        data_tests:
+          - not_null
+
+      - name: GRID_BALANCE_DIRECTION
+        description: Direction of the reported grid balance residual.
+        data_tests:
+          - not_null
+
+      - name: SOURCE_TRANSFER_RUN_ID
+        description: Source warehouse transfer identifier.
+        data_tests:
+          - not_null
+
+      - name: SIGNAL_RULE_VERSION
+        description: Version of the anomaly signal detection rules.
+        data_tests:
+          - not_null

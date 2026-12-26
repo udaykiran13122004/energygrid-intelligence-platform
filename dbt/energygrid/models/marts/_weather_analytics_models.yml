@@ -1,0 +1,92 @@
+version: 2
+
+models:
+
+  - name: mart_weather_demand_association
+    description: >
+      Descriptive weather and electricity demand associations
+      by balancing authority, proxy weather station, source
+      transfer and analytical version. Correlations do not
+      establish causation or operational forecasting accuracy.
+
+    columns:
+      - name: WEATHER_ASSOCIATION_KEY
+        data_tests:
+          - unique
+          - not_null
+
+      - name: BALANCING_AUTHORITY_KEY
+        data_tests:
+          - not_null
+
+      - name: WEATHER_STATION_KEY
+        data_tests:
+          - not_null
+
+      - name: SOURCE_TRANSFER_RUN_ID
+        data_tests:
+          - not_null
+
+      - name: WEATHER_RECORDS
+        data_tests:
+          - not_null
+
+      - name: ELIGIBLE_RECORDS
+        data_tests:
+          - not_null
+
+      - name: ASSOCIATION_STATUS
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - LIMITED_SAMPLE
+                  - UNDEFINED_CORRELATION
+                  - DESCRIPTIVE_ASSOCIATION_AVAILABLE
+
+  - name: mart_weather_temperature_bands
+    description: >
+      Electricity demand distribution across five-degree Celsius
+      temperature bands using eligible weather-demand pairs.
+      Sparse temperature bands are retained and classified
+      rather than silently removed.
+
+    columns:
+      - name: WEATHER_BAND_KEY
+        data_tests:
+          - unique
+          - not_null
+
+      - name: BALANCING_AUTHORITY_KEY
+        data_tests:
+          - not_null
+
+      - name: WEATHER_STATION_KEY
+        data_tests:
+          - not_null
+
+      - name: SOURCE_TRANSFER_RUN_ID
+        data_tests:
+          - not_null
+
+      - name: BAND_LOWER_C
+        data_tests:
+          - not_null
+
+      - name: BAND_UPPER_C
+        data_tests:
+          - not_null
+
+      - name: OBSERVATION_PAIRS
+        data_tests:
+          - not_null
+
+      - name: SAMPLE_STATUS
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - SUFFICIENT_SAMPLE
+                  - LIMITED_SAMPLE

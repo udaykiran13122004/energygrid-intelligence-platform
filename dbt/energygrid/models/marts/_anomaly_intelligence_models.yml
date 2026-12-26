@@ -1,0 +1,109 @@
+version: 2
+
+models:
+
+  - name: mart_anomaly_intelligence
+    description: >
+      Unified hourly anomaly reporting across balancing authorities
+      and monthly or all-time scopes. Distinguishes unique anomalous
+      observations from overlapping signal flags. These analytical
+      flags do not establish confirmed electricity outages.
+
+    columns:
+      - name: ANOMALY_REPORTING_KEY
+        data_tests:
+          - unique
+          - not_null
+
+      - name: ANALYTICAL_SCOPE
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - ALL_AUTHORITIES
+                  - BALANCING_AUTHORITY
+
+      - name: PERIOD_SCOPE
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - ALL_TIME
+                  - MONTHLY
+
+      - name: OBSERVED_HOURS
+        data_tests:
+          - not_null
+
+      - name: ANOMALOUS_HOURS
+        data_tests:
+          - not_null
+
+      - name: FLAGGED_SIGNAL_OCCURRENCES
+        data_tests:
+          - not_null
+
+      - name: SOURCE_TRANSFER_RUN_ID
+        data_tests:
+          - not_null
+
+      - name: UNIFIED_RULE_VERSION
+        data_tests:
+          - not_null
+
+  - name: mart_anomaly_event_intelligence
+    description: >
+      Contiguous anomaly-event reporting by priority, duration
+      and simultaneous signal occurrence. Monthly attribution
+      uses the UTC event start month. Scopes without anomaly
+      events may have no corresponding event summary row.
+
+    columns:
+      - name: ANOMALY_EVENT_REPORTING_KEY
+        data_tests:
+          - unique
+          - not_null
+
+      - name: ANALYTICAL_SCOPE
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - ALL_AUTHORITIES
+                  - BALANCING_AUTHORITY
+
+      - name: PERIOD_SCOPE
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - ALL_TIME
+                  - MONTHLY
+
+      - name: ANOMALY_EVENTS
+        data_tests:
+          - not_null
+
+      - name: EVENT_ANOMALOUS_HOURS
+        data_tests:
+          - not_null
+
+      - name: SOURCE_TRANSFER_RUN_ID
+        data_tests:
+          - not_null
+
+      - name: EVENT_RULE_VERSION
+        data_tests:
+          - not_null
+
+      - name: MONTHLY_ATTRIBUTION_RULE
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - EVENT_START_MONTH

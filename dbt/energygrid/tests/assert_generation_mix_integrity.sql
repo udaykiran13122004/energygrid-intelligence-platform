@@ -1,0 +1,131 @@
+{{ config(
+    tags=['milestone_10', 'generation_mix']
+) }}
+
+WITH scope_totals AS (
+
+    SELECT
+
+        ANALYTICAL_SCOPE,
+        TIME_SCOPE,
+
+        BALANCING_AUTHORITY_KEY,
+
+        GRID_MONTH_UTC,
+
+        SOURCE_TRANSFER_RUN_ID,
+
+        FUEL_CLASSIFICATION_VERSION,
+
+        SUM(GENERATION_RECORDS)
+            AS GENERATION_RECORDS,
+
+        SUM(NET_GENERATION_MWH)
+            AS NET_GENERATION_MWH,
+
+        SUM(POSITIVE_GENERATION_MWH)
+            AS POSITIVE_GENERATION_MWH,
+
+        SUM(NEGATIVE_GENERATION_MWH)
+            AS NEGATIVE_GENERATION_MWH,
+
+        MIN(TOTAL_POSITIVE_GENERATION_MWH)
+            AS MIN_DENOMINATOR,
+
+        MAX(TOTAL_POSITIVE_GENERATION_MWH)
+            AS MAX_DENOMINATOR,
+
+        SUM(GENERATION_MIX_PCT)
+            AS TOTAL_MIX_PCT
+
+    FROM {{ ref('mart_generation_mix') }}
+
+    GROUP BY
+
+        ANALYTICAL_SCOPE,
+        TIME_SCOPE,
+
+        BALANCING_AUTHORITY_KEY,
+
+        GRID_MONTH_UTC,
+
+        SOURCE_TRANSFER_RUN_ID,
+
+        FUEL_CLASSIFICATION_VERSION
+
+)
+
+SELECT *
+
+FROM scope_totals
+
+WHERE
+
+    GENERATION_RECORDS <= 0
+
+    OR (
+
+        ANALYTICAL_SCOPE = 'ALL_AUTHORITIES'
+
+        AND BALANCING_AUTHORITY_KEY IS NOT NULL
+
+    )
+
+    OR (
+
+        ANALYTICAL_SCOPE = 'BALANCING_AUTHORITY'
+
+        AND BALANCING_AUTHORITY_KEY IS NULL
+
+    )
+
+    OR (
+
+        TIME_SCOPE = 'ALL_TIME'
+
+        AND GRID_MONTH_UTC IS NOT NULL
+
+    )
+
+    OR (
+
+        TIME_SCOPE = 'MONTHLY'
+
+        AND GRID_MONTH_UTC IS NULL
+
+    )
+
+    OR NET_GENERATION_MWH IS DISTINCT FROM
+
+        POSITIVE_GENERATION_MWH +
+        NEGATIVE_GENERATION_MWH
+
+    OR MIN_DENOMINATOR IS DISTINCT FROM
+
+        COALESCE(POSITIVE_GENERATION_MWH, 0)
+
+    OR MAX_DENOMINATOR IS DISTINCT FROM
+
+        COALESCE(POSITIVE_GENERATION_MWH, 0)
+
+    OR (
+
+        MIN_DENOMINATOR > 0
+
+        AND (
+
+            TOTAL_MIX_PCT IS NULL
+
+            OR ABS(TOTAL_MIX_PCT - 100) > 0.0004
+
+        )
+
+    )
+
+    OR (
+
+        MIN_DENOMINATOR = 0
+
+        AND TOTAL_MIX_PCT IS NOT NULL
+
+    )

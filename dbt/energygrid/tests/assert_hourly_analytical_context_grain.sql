@@ -1,0 +1,86 @@
+{{ config(
+    tags=['milestone_10', 'analytical_context']
+) }}
+
+WITH source_grain AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+
+        COUNT(*) AS SOURCE_RECORDS,
+
+        MIN(TRANSFER_RUN_ID)
+            AS SOURCE_TRANSFER_ID
+
+    FROM {{ ref('fct_hourly_analytics') }}
+
+    GROUP BY
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY
+
+),
+
+analytical_grain AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+
+        COUNT(*) AS ANALYTICAL_RECORDS,
+
+        MIN(SOURCE_TRANSFER_RUN_ID)
+            AS ANALYTICAL_TRANSFER_ID
+
+    FROM {{ ref('int_hourly_analytical_context') }}
+
+    GROUP BY
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY
+
+)
+
+SELECT
+
+    COALESCE(
+        s.BALANCING_AUTHORITY_KEY,
+        a.BALANCING_AUTHORITY_KEY
+    ) AS BALANCING_AUTHORITY_KEY,
+
+    COALESCE(
+        s.HOUR_KEY,
+        a.HOUR_KEY
+    ) AS HOUR_KEY,
+
+    s.SOURCE_RECORDS,
+    a.ANALYTICAL_RECORDS,
+
+    s.SOURCE_TRANSFER_ID,
+    a.ANALYTICAL_TRANSFER_ID
+
+FROM source_grain s
+
+FULL OUTER JOIN analytical_grain a
+
+    ON s.BALANCING_AUTHORITY_KEY =
+        a.BALANCING_AUTHORITY_KEY
+
+    AND s.HOUR_KEY = a.HOUR_KEY
+
+WHERE
+
+    COALESCE(s.SOURCE_RECORDS, 0) <> 1
+
+    OR COALESCE(a.ANALYTICAL_RECORDS, 0) <> 1
+
+    OR s.SOURCE_RECORDS IS DISTINCT FROM
+        a.ANALYTICAL_RECORDS
+
+    OR s.SOURCE_TRANSFER_ID IS DISTINCT FROM
+        a.ANALYTICAL_TRANSFER_ID
+
+    OR s.BALANCING_AUTHORITY_KEY IS NULL
+
+    OR s.HOUR_KEY IS NULL
+
+    OR s.SOURCE_TRANSFER_ID IS NULL

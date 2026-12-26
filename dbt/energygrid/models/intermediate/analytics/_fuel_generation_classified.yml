@@ -1,0 +1,117 @@
+version: 2
+
+models:
+  - name: int_fuel_generation_classified
+
+    description: >
+      Classified hourly fuel observations preserving signed
+      source generation values and source measurement lineage.
+      Uses conservative fuel categories to distinguish explicitly
+      renewable production, unspecified generation breakdowns,
+      storage and renewable-storage hybrids.
+      Reporting granularity supports duplicate representation
+      detection across general and detailed fuel measurements.
+
+    columns:
+
+      - name: BALANCING_AUTHORITY_KEY
+        description: Balancing authority surrogate key.
+        data_tests:
+          - not_null
+
+      - name: HOUR_KEY
+        description: UTC observation hour surrogate key.
+        data_tests:
+          - not_null
+
+      - name: MEASUREMENT_KEY
+        description: Source measurement dimension surrogate key.
+        data_tests:
+          - not_null
+
+      - name: MEASUREMENT_CODE
+        description: Fuel measurement code from the measurement dimension.
+        data_tests:
+          - not_null
+
+      - name: SOURCE_MEASUREMENT_CODE
+        description: Original source fuel measurement code.
+        data_tests:
+          - not_null
+
+      - name: GENERATION_CATEGORY
+        description: Conservative analytical generation classification.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - FOSSIL_FUEL
+                  - RENEWABLE
+                  - NUCLEAR
+                  - ENERGY_STORAGE
+                  - RENEWABLE_STORAGE_HYBRID
+                  - UNSPECIFIED_GENERATION_BREAKDOWN
+                  - OTHER_OR_UNKNOWN
+
+      - name: FUEL_FAMILY
+        description: Parent fuel family used for reporting reconciliation.
+        data_tests:
+          - not_null
+
+      - name: REPORTING_GRANULARITY
+        description: General, detailed or standard source reporting representation.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - GENERAL
+                  - DETAIL
+                  - STANDARD
+
+      - name: NET_GENERATION_MW
+        description: Original signed hourly generation measurement.
+
+      - name: POSITIVE_GENERATION_MW
+        description: Positive component of reported generation.
+
+      - name: NEGATIVE_GENERATION_MW
+        description: Negative component of reported generation, retaining its sign.
+
+      - name: GENERATION_VALUE_STATUS
+        description: Explicit classification of generation value availability and sign.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - MISSING_GENERATION
+                  - NEGATIVE_GENERATION
+                  - ZERO_GENERATION
+                  - POSITIVE_GENERATION
+
+      - name: IS_EXPLICIT_RENEWABLE
+        description: True only for explicitly classified renewable generation.
+        data_tests:
+          - not_null
+
+      - name: IS_STORAGE
+        description: True for energy storage observations.
+        data_tests:
+          - not_null
+
+      - name: IS_RENEWABLE_STORAGE_HYBRID
+        description: True for combined renewable and storage reporting categories.
+        data_tests:
+          - not_null
+
+      - name: SOURCE_TRANSFER_RUN_ID
+        description: Validated source warehouse transfer identifier.
+        data_tests:
+          - not_null
+
+      - name: FUEL_CLASSIFICATION_VERSION
+        description: Version of the fuel classification methodology.
+        data_tests:
+          - not_null

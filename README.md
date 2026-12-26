@@ -35,6 +35,10 @@ investigation reports for energy analysts.
 - Milestone 4: Azure Blob Storage integration — Completed (local Azurite validation)
 - Milestone 5: Apache Kafka event transport and recovery — Completed
 - Milestone 6: Databricks and Delta Lake Bronze/Silver processing — Completed (Databricks Free Edition validation)
+- Milestone 7: Advanced Apache Spark Engineering — Completed
+- Milestone 8: Snowflake Analytical Warehouse — Completed
+- Milestone 9: dbt Transformation Platform — Completed
+- Milestone 10: Energy Demand and Anomaly Analytics — Validated
 
 ## Documentation
 
@@ -46,6 +50,10 @@ investigation reports for energy analysts.
 - [Azure Blob Storage](docs/blob_storage.md)
 - [Kafka Event Transport](docs/kafka_streaming.md)
 - [Databricks Lakehouse](docs/databricks_lakehouse.md)
+- [Advanced Spark Engineering](docs/spark_milestone_7.md)
+- [Snowflake Analytical Warehouse](docs/snowflake_milestone_8.md)
+- [dbt Transformation Platform](docs/milestone_9_dbt_transformations.md)
+- [Energy Demand and Anomaly Analytics](docs/milestone_10_energy_demand_anomaly_analytics.md)
 
 ## Development Scope
 
@@ -238,3 +246,71 @@ analytical marts for the validated transfer.
 
 Detailed documentation:
 [Milestone 9 - dbt Transformations](docs/milestone_9_dbt_transformations.md)
+
+## Milestone 10 - Energy Demand and Anomaly Analytics
+
+An integrated analytical layer for electricity demand,
+forecast accuracy, grid balance, fuel generation,
+weather relationships and multi-signal anomaly detection.
+
+### Engineering Capabilities
+
+- Advanced temporal SQL analytics.
+- Historical baseline construction with temporal safeguards.
+- Daily and monthly demand intelligence.
+- Peak demand and ramp classification.
+- Forecast error and bias evaluation.
+- Fuel generation classification and reconciliation.
+- Weather association and chronological holdout evaluation.
+- Unified multi-signal anomaly detection.
+- Duration-based anomaly event grouping.
+- Analytical rule versioning and source lineage.
+- Automated reconciliation and historical regression testing.
+- Tagged Snowflake performance benchmarks.
+
+### Verified Engineering Results
+
+| Metric | Validated result |
+|---|---:|
+| Hourly balancing-authority observations | 1,067,976 |
+| Balancing authorities | 62 |
+| Fuel observation records | 5,228,322 |
+| Valid weather-demand pairs | 1,488 |
+| Detected anomalous authority-hours | 163,011 |
+| Multi-signal authority-hours | 9,410 |
+| Analytically detected anomaly events | 25,258 |
+| New analytical models | 19 |
+| Total dbt models | 44 |
+| Total analytical marts | 16 |
+| New dbt data tests | 282 |
+| Passing dbt data tests | 441 |
+| Passing Python regression tests | 227 |
+| Combined passing regression tests | 668 |
+| Successful dbt build operations | 487 |
+| Full dbt build duration | 180.375 seconds |
+| Successful analytical benchmark executions | 14/14 |
+| Archived Snowflake analytical SQL files | 12 |
+| Archived analytical SQL lines | 14,312 |
+
+### Selected Analytical Findings
+
+- The weather-enhanced model reduced ERCO holdout MAE
+  by 44.4453%, but increased CISO holdout MAE by 5.8207%.
+- Three analytical workloads achieved average total
+  response times below 500 milliseconds.
+- The fuel classification layer reconciled 19 measurement
+  codes into seven generation categories.
+
+The weather evaluation is retrospective and uses observed
+weather. Detected anomaly events are analytical signals,
+not confirmed physical outages.
+
+Performance benchmarks were executed using an X-Small
+Snowflake warehouse with persisted query result caching
+disabled. Results are workload-specific.
+
+### Technical Documentation
+
+[Milestone 10 - Energy Demand and Anomaly Analytics](docs/milestone_10_energy_demand_anomaly_analytics.md)
+
+[Archived Snowflake Analytical SQL](sql/snowflake/milestone_10)

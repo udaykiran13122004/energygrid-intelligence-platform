@@ -1,0 +1,845 @@
+-- ============================================================
+-- EnergyGrid Intelligence Platform
+-- Milestone 10: Historical Electricity Demand Analytics
+-- ============================================================
+
+USE ROLE ENERGYGRID_DBT;
+
+USE SECONDARY ROLES NONE;
+
+USE WAREHOUSE ENERGYGRID_WH;
+
+USE DATABASE ENERGYGRID;
+
+USE SCHEMA DBT_DEV_CORE;
+
+ALTER SESSION SET TIMEZONE = 'UTC';
+
+
+-- ============================================================
+-- 10.4.1 Daily Historical Demand Aggregation
+-- Grain: Balancing authority + UTC operating date
+-- ============================================================
+
+WITH HOURLY_DEMAND AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_ENDING_UTC,
+
+        TO_DATE(
+            DATEADD(HOUR, -1, HOUR_ENDING_UTC)
+        ) AS OPERATING_DATE_UTC,
+
+        DEMAND_MW
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+),
+
+DAILY_DEMAND AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        OPERATING_DATE_UTC,
+
+        COUNT(*) AS OBSERVED_HOURS,
+
+        COUNT(DEMAND_MW) AS REPORTED_DEMAND_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW IS NULL
+        ), 0) AS MISSING_DEMAND_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW > 0
+        ), 0) AS POSITIVE_DEMAND_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW = 0
+        ), 0) AS ZERO_DEMAND_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW < 0
+        ), 0) AS NEGATIVE_DEMAND_HOURS,
+
+        ROUND(AVG(DEMAND_MW), 3)
+            AS AVG_REPORTED_DEMAND_MW,
+
+        MIN(DEMAND_MW)
+            AS MIN_REPORTED_DEMAND_MW,
+
+        MAX(DEMAND_MW)
+            AS MAX_REPORTED_DEMAND_MW,
+
+        ROUND(AVG(
+            CASE
+                WHEN DEMAND_MW > 0
+                THEN DEMAND_MW
+            END
+        ), 3) AS AVG_POSITIVE_DEMAND_MW,
+
+        ROUND(
+            100.0 * COUNT(DEMAND_MW) / 24,
+            4
+        ) AS DAILY_DEMAND_COMPLETENESS_PCT
+
+    FROM HOURLY_DEMAND
+
+    GROUP BY
+        BALANCING_AUTHORITY_KEY,
+        OPERATING_DATE_UTC
+
+)
+
+SELECT
+    *,
+
+    CASE
+        WHEN OBSERVED_HOURS <> 24
+            THEN 'INCOMPLETE_UTC_DAY'
+
+        WHEN REPORTED_DEMAND_HOURS = 0
+            THEN 'NO_REPORTED_DEMAND'
+
+        WHEN POSITIVE_DEMAND_HOURS = 24
+            THEN 'COMPLETE_POSITIVE_DEMAND'
+
+        WHEN MISSING_DEMAND_HOURS > 0
+            THEN 'MISSING_DEMAND_OBSERVATIONS'
+
+        ELSE 'ZERO_OR_NEGATIVE_DEMAND_PRESENT'
+
+    END AS DAILY_QUALITY_STATUS,
+
+    IFF(
+        OBSERVED_HOURS = 24
+        AND POSITIVE_DEMAND_HOURS = 24,
+        TRUE,
+        FALSE
+    ) AS IS_DAILY_BASELINE_CANDIDATE
+
+FROM DAILY_DEMAND
+
+ORDER BY
+    OPERATING_DATE_UTC DESC,
+    BALANCING_AUTHORITY_KEY;
+
+
+
+
+
+
+    -- ============================================================
+-- 10.4.2 Daily Historical Demand Reconciliation
+-- ============================================================
+
+WITH DAILY_RESULTS AS (
+
+    SELECT *
+    FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+
+),
+
+SOURCE_COUNTS AS (
+
+    SELECT
+        COUNT(*) AS TOTAL_HOURS,
+
+        COUNT(DEMAND_MW) AS REPORTED_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW > 0
+        ), 0) AS POSITIVE_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW = 0
+        ), 0) AS ZERO_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW < 0
+        ), 0) AS NEGATIVE_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW IS NULL
+        ), 0) AS MISSING_HOURS
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+),
+
+DUPLICATE_DAILY_KEYS AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        OPERATING_DATE_UTC
+
+    FROM DAILY_RESULTS
+
+    GROUP BY
+        BALANCING_AUTHORITY_KEY,
+        OPERATING_DATE_UTC
+
+    HAVING COUNT(*) > 1
+
+),
+
+DAILY_COUNTS AS (
+
+    SELECT
+        COUNT(*) AS DAILY_RECORDS,
+
+        COUNT(DISTINCT BALANCING_AUTHORITY_KEY)
+            AS BALANCING_AUTHORITIES,
+
+        SUM(OBSERVED_HOURS) AS TOTAL_HOURS,
+
+        SUM(REPORTED_DEMAND_HOURS) AS REPORTED_HOURS,
+
+        SUM(POSITIVE_DEMAND_HOURS) AS POSITIVE_HOURS,
+
+        SUM(ZERO_DEMAND_HOURS) AS ZERO_HOURS,
+
+        SUM(NEGATIVE_DEMAND_HOURS) AS NEGATIVE_HOURS,
+
+        SUM(MISSING_DEMAND_HOURS) AS MISSING_HOURS,
+
+        COALESCE(COUNT_IF(
+            IS_DAILY_BASELINE_CANDIDATE
+        ), 0) AS BASELINE_CANDIDATE_DAYS,
+
+        COALESCE(COUNT_IF(
+            OBSERVED_HOURS < 24
+        ), 0) AS INCOMPLETE_DAYS,
+
+        COALESCE(COUNT_IF(
+            REPORTED_DEMAND_HOURS = 0
+        ), 0) AS NO_DEMAND_DAYS,
+
+        COALESCE(COUNT_IF(
+
+            BALANCING_AUTHORITY_KEY IS NULL
+
+            OR OPERATING_DATE_UTC IS NULL
+
+            OR OBSERVED_HOURS IS NULL
+
+            OR OBSERVED_HOURS NOT BETWEEN 1 AND 24
+
+            OR OBSERVED_HOURS IS DISTINCT FROM
+                REPORTED_DEMAND_HOURS
+                + MISSING_DEMAND_HOURS
+
+            OR REPORTED_DEMAND_HOURS IS DISTINCT FROM
+                POSITIVE_DEMAND_HOURS
+                + ZERO_DEMAND_HOURS
+                + NEGATIVE_DEMAND_HOURS
+
+            OR DAILY_DEMAND_COMPLETENESS_PCT
+                NOT BETWEEN 0 AND 100
+
+            OR DAILY_DEMAND_COMPLETENESS_PCT
+                IS DISTINCT FROM ROUND(
+                    100.0 * REPORTED_DEMAND_HOURS / 24,
+                    4
+                )
+
+            OR IS_DAILY_BASELINE_CANDIDATE
+                IS DISTINCT FROM IFF(
+                    OBSERVED_HOURS = 24
+                    AND POSITIVE_DEMAND_HOURS = 24,
+                    TRUE,
+                    FALSE
+                )
+
+        ), 0) AS INVALID_DAILY_RECORDS
+
+    FROM DAILY_RESULTS
+
+),
+
+RECONCILIATION AS (
+
+    SELECT
+        D.DAILY_RECORDS,
+        D.BALANCING_AUTHORITIES,
+
+        D.BASELINE_CANDIDATE_DAYS,
+        D.INCOMPLETE_DAYS,
+        D.NO_DEMAND_DAYS,
+
+        S.TOTAL_HOURS AS SOURCE_HOURS,
+
+        D.TOTAL_HOURS AS AGGREGATED_HOURS,
+
+        ABS(S.TOTAL_HOURS - D.TOTAL_HOURS)
+            AS HOURLY_RECORD_DIFFERENCE,
+
+        ABS(S.REPORTED_HOURS - D.REPORTED_HOURS)
+            AS REPORTED_DEMAND_DIFFERENCE,
+
+        ABS(S.POSITIVE_HOURS - D.POSITIVE_HOURS)
+        + ABS(S.ZERO_HOURS - D.ZERO_HOURS)
+        + ABS(S.NEGATIVE_HOURS - D.NEGATIVE_HOURS)
+        + ABS(S.MISSING_HOURS - D.MISSING_HOURS)
+            AS CLASSIFICATION_DIFFERENCE,
+
+        (
+            SELECT COUNT(*)
+            FROM DUPLICATE_DAILY_KEYS
+        ) AS DUPLICATE_KEY_GROUPS,
+
+        D.INVALID_DAILY_RECORDS
+
+    FROM SOURCE_COUNTS S
+
+    CROSS JOIN DAILY_COUNTS D
+
+)
+
+SELECT
+    IFF(
+        DAILY_RECORDS = 44561
+        AND BALANCING_AUTHORITIES = 62
+        AND SOURCE_HOURS = 1067976
+        AND HOURLY_RECORD_DIFFERENCE = 0
+        AND REPORTED_DEMAND_DIFFERENCE = 0
+        AND CLASSIFICATION_DIFFERENCE = 0
+        AND DUPLICATE_KEY_GROUPS = 0
+        AND INVALID_DAILY_RECORDS = 0,
+        'PASSED',
+        'FAILED'
+    ) AS FINAL_STATUS,
+
+    DAILY_RECORDS,
+    BALANCING_AUTHORITIES,
+    SOURCE_HOURS,
+    AGGREGATED_HOURS,
+
+    BASELINE_CANDIDATE_DAYS,
+    INCOMPLETE_DAYS,
+    NO_DEMAND_DAYS,
+
+    HOURLY_RECORD_DIFFERENCE,
+    REPORTED_DEMAND_DIFFERENCE,
+    CLASSIFICATION_DIFFERENCE,
+    DUPLICATE_KEY_GROUPS,
+    INVALID_DAILY_RECORDS
+
+FROM RECONCILIATION;
+
+
+
+
+
+
+-- ============================================================
+-- 10.4.3 Monthly Historical Demand and Trend Analytics
+-- Grain: Balancing authority + UTC operating month
+-- ============================================================
+
+WITH HOURLY_DEMAND AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+
+        DATE_TRUNC(
+            'MONTH',
+            DATEADD(HOUR, -1, HOUR_ENDING_UTC)::DATE
+        ) AS OPERATING_MONTH_UTC,
+
+        DEMAND_MW
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+),
+
+MONTHLY_DEMAND AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        OPERATING_MONTH_UTC,
+
+        COUNT(*) AS OBSERVED_HOURS,
+
+        COUNT(DEMAND_MW) AS REPORTED_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW > 0
+        ), 0) AS POSITIVE_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW = 0
+        ), 0) AS ZERO_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW < 0
+        ), 0) AS NEGATIVE_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW IS NULL
+        ), 0) AS MISSING_HOURS,
+
+        AVG(DEMAND_MW)
+            AS AVG_REPORTED_DEMAND_MW,
+
+        MIN(DEMAND_MW)
+            AS MIN_REPORTED_DEMAND_MW,
+
+        MAX(DEMAND_MW)
+            AS PEAK_REPORTED_DEMAND_MW,
+
+        AVG(
+            CASE
+                WHEN DEMAND_MW > 0
+                THEN DEMAND_MW
+            END
+        ) AS AVG_POSITIVE_DEMAND_MW
+
+    FROM HOURLY_DEMAND
+
+    GROUP BY
+        BALANCING_AUTHORITY_KEY,
+        OPERATING_MONTH_UTC
+
+),
+
+MONTHLY_COVERAGE AS (
+
+    SELECT
+        *,
+
+        24 * DATEDIFF(
+            DAY,
+            OPERATING_MONTH_UTC,
+            DATEADD(MONTH, 1, OPERATING_MONTH_UTC)
+        ) AS EXPECTED_MONTH_HOURS
+
+    FROM MONTHLY_DEMAND
+
+),
+
+MONTHLY_QUALITY AS (
+
+    SELECT
+        *,
+
+        ROUND(
+            100.0 * REPORTED_HOURS
+            / NULLIF(EXPECTED_MONTH_HOURS, 0),
+            4
+        ) AS REPORTED_COVERAGE_PCT,
+
+        ROUND(
+            100.0 * POSITIVE_HOURS
+            / NULLIF(EXPECTED_MONTH_HOURS, 0),
+            4
+        ) AS POSITIVE_COVERAGE_PCT,
+
+        IFF(
+            OBSERVED_HOURS = EXPECTED_MONTH_HOURS
+            AND 1.0 * POSITIVE_HOURS
+                / NULLIF(EXPECTED_MONTH_HOURS, 0) >= 0.95,
+            TRUE,
+            FALSE
+        ) AS IS_MONTHLY_TREND_CANDIDATE
+
+    FROM MONTHLY_COVERAGE
+
+),
+
+MONTHLY_TRENDS AS (
+
+    SELECT
+        *,
+
+        LAG(OPERATING_MONTH_UTC) OVER (
+            PARTITION BY BALANCING_AUTHORITY_KEY
+            ORDER BY OPERATING_MONTH_UTC
+        ) AS PREVIOUS_MONTH_UTC,
+
+        LAG(AVG_POSITIVE_DEMAND_MW) OVER (
+            PARTITION BY BALANCING_AUTHORITY_KEY
+            ORDER BY OPERATING_MONTH_UTC
+        ) AS PREVIOUS_AVG_POSITIVE_DEMAND_MW,
+
+        LAG(IS_MONTHLY_TREND_CANDIDATE) OVER (
+            PARTITION BY BALANCING_AUTHORITY_KEY
+            ORDER BY OPERATING_MONTH_UTC
+        ) AS PREVIOUS_MONTH_ELIGIBLE
+
+    FROM MONTHLY_QUALITY
+
+),
+
+TREND_ELIGIBILITY AS (
+
+    SELECT
+        *,
+
+        IFF(
+            IS_MONTHLY_TREND_CANDIDATE
+            AND PREVIOUS_MONTH_ELIGIBLE
+            AND OPERATING_MONTH_UTC =
+                DATEADD(MONTH, 1, PREVIOUS_MONTH_UTC)
+            AND PREVIOUS_AVG_POSITIVE_DEMAND_MW > 0,
+            TRUE,
+            FALSE
+        ) AS IS_MOM_COMPARISON_ELIGIBLE
+
+    FROM MONTHLY_TRENDS
+
+)
+
+SELECT
+    BALANCING_AUTHORITY_KEY,
+    OPERATING_MONTH_UTC,
+
+    OBSERVED_HOURS,
+    EXPECTED_MONTH_HOURS,
+    REPORTED_HOURS,
+    POSITIVE_HOURS,
+    ZERO_HOURS,
+    NEGATIVE_HOURS,
+    MISSING_HOURS,
+
+    REPORTED_COVERAGE_PCT,
+    POSITIVE_COVERAGE_PCT,
+
+    ROUND(AVG_REPORTED_DEMAND_MW, 3)
+        AS AVG_REPORTED_DEMAND_MW,
+
+    MIN_REPORTED_DEMAND_MW,
+    PEAK_REPORTED_DEMAND_MW,
+
+    ROUND(AVG_POSITIVE_DEMAND_MW, 3)
+        AS AVG_POSITIVE_DEMAND_MW,
+
+    PREVIOUS_MONTH_UTC,
+
+    ROUND(PREVIOUS_AVG_POSITIVE_DEMAND_MW, 3)
+        AS PREVIOUS_AVG_POSITIVE_DEMAND_MW,
+
+    IS_MONTHLY_TREND_CANDIDATE,
+    IS_MOM_COMPARISON_ELIGIBLE,
+
+    CASE
+        WHEN IS_MOM_COMPARISON_ELIGIBLE
+
+        THEN ROUND(
+            AVG_POSITIVE_DEMAND_MW
+            - PREVIOUS_AVG_POSITIVE_DEMAND_MW,
+            3
+        )
+    END AS MOM_DEMAND_CHANGE_MW,
+
+    CASE
+        WHEN IS_MOM_COMPARISON_ELIGIBLE
+
+        THEN ROUND(
+            100.0 * (
+                AVG_POSITIVE_DEMAND_MW
+                - PREVIOUS_AVG_POSITIVE_DEMAND_MW
+            )
+            / NULLIF(
+                PREVIOUS_AVG_POSITIVE_DEMAND_MW, 0
+            ),
+            4
+        )
+    END AS MOM_DEMAND_CHANGE_PCT
+
+FROM TREND_ELIGIBILITY
+
+ORDER BY
+    OPERATING_MONTH_UTC DESC,
+    BALANCING_AUTHORITY_KEY;
+
+
+
+
+
+    -- ============================================================
+-- 10.4.4 Monthly Historical Demand Reconciliation
+-- ============================================================
+
+WITH MONTHLY_RESULTS AS (
+
+    SELECT *
+    FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+
+),
+
+SOURCE_MONTHS AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+
+        DATE_TRUNC(
+            'MONTH',
+            DATEADD(HOUR, -1, HOUR_ENDING_UTC)::DATE
+        ) AS OPERATING_MONTH_UTC,
+
+        COUNT(*) AS OBSERVED_HOURS,
+
+        COUNT(DEMAND_MW) AS REPORTED_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW > 0
+        ), 0) AS POSITIVE_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW = 0
+        ), 0) AS ZERO_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW < 0
+        ), 0) AS NEGATIVE_HOURS,
+
+        COALESCE(COUNT_IF(
+            DEMAND_MW IS NULL
+        ), 0) AS MISSING_HOURS,
+
+        AVG(DEMAND_MW) AS AVG_REPORTED_DEMAND_MW,
+
+        MIN(DEMAND_MW) AS MIN_REPORTED_DEMAND_MW,
+
+        MAX(DEMAND_MW) AS PEAK_REPORTED_DEMAND_MW,
+
+        AVG(IFF(
+            DEMAND_MW > 0, DEMAND_MW, NULL
+        )) AS AVG_POSITIVE_DEMAND_MW
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+    GROUP BY
+        BALANCING_AUTHORITY_KEY,
+        OPERATING_MONTH_UTC
+
+),
+
+SOURCE_QUALITY AS (
+
+    SELECT
+        *,
+
+        24 * DAY(
+            LAST_DAY(OPERATING_MONTH_UTC)
+        ) AS EXPECTED_MONTH_HOURS,
+
+        IFF(
+            OBSERVED_HOURS =
+                24 * DAY(LAST_DAY(OPERATING_MONTH_UTC))
+
+            AND POSITIVE_HOURS >=
+                0.95 * 24
+                * DAY(LAST_DAY(OPERATING_MONTH_UTC)),
+
+            TRUE,
+            FALSE
+        ) AS MONTH_ELIGIBLE
+
+    FROM SOURCE_MONTHS
+
+),
+
+EXPECTED_TRENDS AS (
+
+    SELECT
+        C.*,
+
+        P.AVG_POSITIVE_DEMAND_MW
+            AS PREVIOUS_POSITIVE_AVG,
+
+        IFF(
+            C.MONTH_ELIGIBLE
+            AND P.MONTH_ELIGIBLE
+            AND P.AVG_POSITIVE_DEMAND_MW > 0,
+            TRUE,
+            FALSE
+        ) AS EXPECTED_MOM_ELIGIBLE
+
+    FROM SOURCE_QUALITY C
+
+    LEFT JOIN SOURCE_QUALITY P
+
+        ON C.BALANCING_AUTHORITY_KEY =
+           P.BALANCING_AUTHORITY_KEY
+
+        AND P.OPERATING_MONTH_UTC =
+            DATEADD(MONTH, -1, C.OPERATING_MONTH_UTC)
+
+),
+
+RECONCILIATION AS (
+
+    SELECT
+
+        COALESCE(COUNT_IF(
+
+            A.OPERATING_MONTH_UTC IS NULL
+
+            OR E.OPERATING_MONTH_UTC IS NULL
+
+            OR A.OBSERVED_HOURS
+                IS DISTINCT FROM E.OBSERVED_HOURS
+
+            OR A.EXPECTED_MONTH_HOURS
+                IS DISTINCT FROM E.EXPECTED_MONTH_HOURS
+
+            OR A.REPORTED_HOURS
+                IS DISTINCT FROM E.REPORTED_HOURS
+
+            OR A.POSITIVE_HOURS
+                IS DISTINCT FROM E.POSITIVE_HOURS
+
+            OR A.ZERO_HOURS
+                IS DISTINCT FROM E.ZERO_HOURS
+
+            OR A.NEGATIVE_HOURS
+                IS DISTINCT FROM E.NEGATIVE_HOURS
+
+            OR A.MISSING_HOURS
+                IS DISTINCT FROM E.MISSING_HOURS
+
+        ), 0) AS RECORD_COUNT_MISMATCHES,
+
+        COALESCE(COUNT_IF(
+
+            A.AVG_REPORTED_DEMAND_MW
+                IS DISTINCT FROM
+                ROUND(E.AVG_REPORTED_DEMAND_MW, 3)
+
+            OR A.AVG_POSITIVE_DEMAND_MW
+                IS DISTINCT FROM
+                ROUND(E.AVG_POSITIVE_DEMAND_MW, 3)
+
+            OR A.MIN_REPORTED_DEMAND_MW
+                IS DISTINCT FROM E.MIN_REPORTED_DEMAND_MW
+
+            OR A.PEAK_REPORTED_DEMAND_MW
+                IS DISTINCT FROM E.PEAK_REPORTED_DEMAND_MW
+
+        ), 0) AS DEMAND_METRIC_MISMATCHES,
+
+        COALESCE(COUNT_IF(
+
+            A.IS_MONTHLY_TREND_CANDIDATE
+                IS DISTINCT FROM E.MONTH_ELIGIBLE
+
+            OR A.IS_MOM_COMPARISON_ELIGIBLE
+                IS DISTINCT FROM E.EXPECTED_MOM_ELIGIBLE
+
+        ), 0) AS ELIGIBILITY_MISMATCHES,
+
+        COALESCE(COUNT_IF(
+
+            A.MOM_DEMAND_CHANGE_MW IS DISTINCT FROM
+
+                CASE
+                    WHEN E.EXPECTED_MOM_ELIGIBLE
+
+                    THEN ROUND(
+                        E.AVG_POSITIVE_DEMAND_MW
+                        - E.PREVIOUS_POSITIVE_AVG,
+                        3
+                    )
+                END
+
+            OR A.MOM_DEMAND_CHANGE_PCT IS DISTINCT FROM
+
+                CASE
+                    WHEN E.EXPECTED_MOM_ELIGIBLE
+
+                    THEN ROUND(
+                        100.0 * (
+                            E.AVG_POSITIVE_DEMAND_MW
+                            - E.PREVIOUS_POSITIVE_AVG
+                        )
+                        / NULLIF(E.PREVIOUS_POSITIVE_AVG, 0),
+                        4
+                    )
+                END
+
+        ), 0) AS TREND_VALUE_MISMATCHES
+
+    FROM MONTHLY_RESULTS A
+
+    FULL OUTER JOIN EXPECTED_TRENDS E
+
+        ON A.BALANCING_AUTHORITY_KEY =
+           E.BALANCING_AUTHORITY_KEY
+
+        AND A.OPERATING_MONTH_UTC =
+            E.OPERATING_MONTH_UTC
+
+),
+
+SUMMARY AS (
+
+    SELECT
+        COUNT(*) AS MONTHLY_RECORDS,
+
+        COUNT(DISTINCT BALANCING_AUTHORITY_KEY)
+            AS BALANCING_AUTHORITIES,
+
+        SUM(OBSERVED_HOURS)
+            AS AGGREGATED_HOURS,
+
+        COALESCE(COUNT_IF(
+            IS_MONTHLY_TREND_CANDIDATE
+        ), 0) AS ELIGIBLE_MONTHS,
+
+        COALESCE(COUNT_IF(
+            IS_MOM_COMPARISON_ELIGIBLE
+        ), 0) AS ELIGIBLE_MOM_COMPARISONS,
+
+        COALESCE(COUNT_IF(
+            OBSERVED_HOURS < EXPECTED_MONTH_HOURS
+        ), 0) AS INCOMPLETE_MONTHS
+
+    FROM MONTHLY_RESULTS
+
+),
+
+DUPLICATE_KEYS AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        OPERATING_MONTH_UTC
+
+    FROM MONTHLY_RESULTS
+
+    GROUP BY
+        BALANCING_AUTHORITY_KEY,
+        OPERATING_MONTH_UTC
+
+    HAVING COUNT(*) > 1
+
+)
+
+SELECT
+    IFF(
+        S.MONTHLY_RECORDS = 1523
+        AND S.MONTHLY_RECORDS =
+            (SELECT COUNT(*) FROM SOURCE_MONTHS)
+        AND S.BALANCING_AUTHORITIES = 62
+        AND S.AGGREGATED_HOURS = 1067976
+        AND R.RECORD_COUNT_MISMATCHES = 0
+        AND R.DEMAND_METRIC_MISMATCHES = 0
+        AND R.ELIGIBILITY_MISMATCHES = 0
+        AND R.TREND_VALUE_MISMATCHES = 0
+        AND (SELECT COUNT(*) FROM DUPLICATE_KEYS) = 0,
+        'PASSED',
+        'FAILED'
+    ) AS FINAL_STATUS,
+
+    S.*,
+
+    R.*,
+
+    (SELECT COUNT(*) FROM DUPLICATE_KEYS)
+        AS DUPLICATE_KEY_GROUPS
+
+FROM SUMMARY S
+
+CROSS JOIN RECONCILIATION R;

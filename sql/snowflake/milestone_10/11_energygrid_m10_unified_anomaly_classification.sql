@@ -1,0 +1,2879 @@
+-- ENERGYGRID INTELLIGENCE PLATFORM
+-- MILESTONE 10: UNIFIED ANOMALY CLASSIFICATION
+
+USE ROLE ENERGYGRID_DBT;
+
+USE SECONDARY ROLES NONE;
+
+USE WAREHOUSE ENERGYGRID_WH;
+
+USE DATABASE ENERGYGRID;
+
+USE SCHEMA DBT_DEV_CORE;
+
+ALTER SESSION SET TIMEZONE = 'UTC';
+
+
+
+
+
+-- 10.12.1 Core Anomaly Signal Reconciliation
+
+WITH HOURLY_SOURCE AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+        HOUR_ENDING_UTC,
+
+        DEMAND_MW,
+        DEMAND_FORECAST_MW,
+        REGIONAL_NET_GENERATION_MW,
+        TOTAL_INTERCHANGE_MW,
+
+        LAG(DEMAND_MW) OVER (
+
+            PARTITION BY BALANCING_AUTHORITY_KEY
+
+            ORDER BY HOUR_ENDING_UTC
+
+        ) AS PREVIOUS_DEMAND_MW,
+
+        LAG(HOUR_ENDING_UTC) OVER (
+
+            PARTITION BY BALANCING_AUTHORITY_KEY
+
+            ORDER BY HOUR_ENDING_UTC
+
+        ) AS PREVIOUS_HOUR_ENDING_UTC
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+),
+
+SIGNAL_INPUTS AS (
+
+    SELECT
+        *,
+
+        IFF(
+
+            DEMAND_MW > 0
+
+            AND PREVIOUS_DEMAND_MW > 0
+
+            AND PREVIOUS_HOUR_ENDING_UTC =
+                DATEADD(HOUR, -1, HOUR_ENDING_UTC),
+
+            TRUE,
+            FALSE
+
+        ) AS RAMP_ELIGIBLE,
+
+        IFF(
+
+            DEMAND_MW > 0
+
+            AND DEMAND_FORECAST_MW >= 0,
+
+            TRUE,
+            FALSE
+
+        ) AS FORECAST_ELIGIBLE,
+
+        IFF(
+
+            DEMAND_MW > 0
+
+            AND REGIONAL_NET_GENERATION_MW IS NOT NULL
+
+            AND TOTAL_INTERCHANGE_MW IS NOT NULL,
+
+            TRUE,
+            FALSE
+
+        ) AS BALANCE_ELIGIBLE,
+
+        ABS(
+            DEMAND_MW - PREVIOUS_DEMAND_MW
+        ) AS ABS_RAMP_MW,
+
+        ABS(
+            DEMAND_MW - DEMAND_FORECAST_MW
+        ) AS ABS_FORECAST_ERROR_MW,
+
+        ABS(
+
+            REGIONAL_NET_GENERATION_MW
+
+            - TOTAL_INTERCHANGE_MW
+
+            - DEMAND_MW
+
+        ) AS ABS_BALANCE_RESIDUAL_MW
+
+    FROM HOURLY_SOURCE
+
+),
+
+STANDARDIZED_SIGNALS AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+
+        'DEMAND_RAMP' AS SIGNAL_TYPE,
+
+        RAMP_ELIGIBLE AS IS_ELIGIBLE,
+
+        ABS_RAMP_MW AS SIGNAL_MAGNITUDE_MW,
+
+        PREVIOUS_DEMAND_MW AS REFERENCE_DEMAND_MW,
+
+        20 AS SIGNIFICANT_PCT,
+
+        50 AS EXTREME_PCT
+
+    FROM SIGNAL_INPUTS
+
+    UNION ALL
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+
+        'FORECAST_ERROR',
+
+        FORECAST_ELIGIBLE,
+
+        ABS_FORECAST_ERROR_MW,
+
+        DEMAND_MW,
+
+        20,
+
+        50
+
+    FROM SIGNAL_INPUTS
+
+    UNION ALL
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+
+        'GRID_BALANCE',
+
+        BALANCE_ELIGIBLE,
+
+        ABS_BALANCE_RESIDUAL_MW,
+
+        DEMAND_MW,
+
+        5,
+
+        20
+
+    FROM SIGNAL_INPUTS
+
+),
+
+CLASSIFIED_SIGNALS AS (
+
+    SELECT
+        *,
+
+        CASE
+
+            WHEN NOT IS_ELIGIBLE
+                THEN 'NOT_ELIGIBLE'
+
+            WHEN SIGNAL_MAGNITUDE_MW >= 500
+
+             AND SIGNAL_MAGNITUDE_MW * 100
+
+                 >= REFERENCE_DEMAND_MW * EXTREME_PCT
+
+                THEN 'EXTREME'
+
+            WHEN SIGNAL_MAGNITUDE_MW >= 100
+
+             AND SIGNAL_MAGNITUDE_MW * 100
+
+                 >= REFERENCE_DEMAND_MW * SIGNIFICANT_PCT
+
+                THEN 'SIGNIFICANT'
+
+            ELSE 'ROUTINE'
+
+        END AS SIGNAL_SEVERITY
+
+    FROM STANDARDIZED_SIGNALS
+
+),
+
+SIGNAL_SUMMARY AS (
+
+    SELECT
+        SIGNAL_TYPE,
+
+        COUNT(*) AS SOURCE_RECORDS,
+
+        COALESCE(COUNT_IF(
+            IS_ELIGIBLE
+        ), 0) AS ELIGIBLE_RECORDS,
+
+        COALESCE(COUNT_IF(
+            SIGNAL_SEVERITY = 'SIGNIFICANT'
+        ), 0) AS SIGNIFICANT_RECORDS,
+
+        COALESCE(COUNT_IF(
+            SIGNAL_SEVERITY = 'EXTREME'
+        ), 0) AS EXTREME_RECORDS,
+
+        COALESCE(COUNT_IF(
+            SIGNAL_SEVERITY IN (
+                'SIGNIFICANT',
+                'EXTREME'
+            )
+        ), 0) AS TOTAL_FLAGGED_RECORDS
+
+    FROM CLASSIFIED_SIGNALS
+
+    GROUP BY SIGNAL_TYPE
+
+),
+
+EXPECTED_RESULTS AS (
+
+    SELECT
+        COLUMN1 AS SIGNAL_TYPE,
+        COLUMN2 AS EXPECTED_ELIGIBLE,
+        COLUMN3 AS EXPECTED_SIGNIFICANT,
+        COLUMN4 AS EXPECTED_EXTREME
+
+    FROM VALUES
+
+        ('DEMAND_RAMP', 927974, 1082, 256),
+
+        ('FORECAST_ERROR', 926092, 38288, 2825),
+
+        ('GRID_BALANCE', 925956, 9190, 13259)
+
+)
+
+SELECT
+
+    CASE
+
+        WHEN S.SOURCE_RECORDS = 1067976
+
+         AND S.ELIGIBLE_RECORDS =
+             E.EXPECTED_ELIGIBLE
+
+         AND S.SIGNIFICANT_RECORDS =
+             E.EXPECTED_SIGNIFICANT
+
+         AND S.EXTREME_RECORDS =
+             E.EXPECTED_EXTREME
+
+         AND S.TOTAL_FLAGGED_RECORDS =
+
+             E.EXPECTED_SIGNIFICANT
+             + E.EXPECTED_EXTREME
+
+        THEN 'PASSED'
+
+        ELSE 'FAILED'
+
+    END AS RECONCILIATION_STATUS,
+
+    S.*,
+
+    S.ELIGIBLE_RECORDS - E.EXPECTED_ELIGIBLE
+        AS ELIGIBILITY_DIFFERENCE,
+
+    S.SIGNIFICANT_RECORDS - E.EXPECTED_SIGNIFICANT
+        AS SIGNIFICANT_DIFFERENCE,
+
+    S.EXTREME_RECORDS - E.EXPECTED_EXTREME
+        AS EXTREME_DIFFERENCE
+
+FROM SIGNAL_SUMMARY S
+
+INNER JOIN EXPECTED_RESULTS E
+
+    ON S.SIGNAL_TYPE = E.SIGNAL_TYPE
+
+ORDER BY S.SIGNAL_TYPE;
+
+
+
+
+
+
+-- 10.12.2 Statistical Baseline Integration
+
+WITH HOURLY_SOURCE AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+        HOUR_ENDING_UTC,
+        DEMAND_MW
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+),
+
+WEEK_OFFSETS AS (
+
+    SELECT
+
+        ROW_NUMBER() OVER (
+            ORDER BY SEQ4()
+        ) AS WEEK_OFFSET
+
+    FROM TABLE(
+        GENERATOR(ROWCOUNT => 12)
+    )
+
+),
+
+HISTORICAL_BASELINE AS (
+
+    SELECT
+        C.BALANCING_AUTHORITY_KEY,
+        C.HOUR_KEY,
+        C.HOUR_ENDING_UTC,
+        C.DEMAND_MW,
+
+        COUNT(H.DEMAND_MW)
+            AS HISTORICAL_SAMPLE_COUNT,
+
+        MIN(H.HOUR_ENDING_UTC)
+            AS EARLIEST_HISTORICAL_HOUR,
+
+        MAX(H.HOUR_ENDING_UTC)
+            AS LATEST_HISTORICAL_HOUR,
+
+        PERCENTILE_CONT(0.25) WITHIN GROUP (
+
+            ORDER BY H.DEMAND_MW
+
+        ) AS BASELINE_Q1_MW,
+
+        PERCENTILE_CONT(0.50) WITHIN GROUP (
+
+            ORDER BY H.DEMAND_MW
+
+        ) AS BASELINE_MEDIAN_MW,
+
+        PERCENTILE_CONT(0.75) WITHIN GROUP (
+
+            ORDER BY H.DEMAND_MW
+
+        ) AS BASELINE_Q3_MW
+
+    FROM HOURLY_SOURCE C
+
+    CROSS JOIN WEEK_OFFSETS W
+
+    LEFT JOIN HOURLY_SOURCE H
+
+        ON C.BALANCING_AUTHORITY_KEY =
+           H.BALANCING_AUTHORITY_KEY
+
+        AND H.HOUR_ENDING_UTC =
+
+            DATEADD(
+
+                WEEK,
+
+                -W.WEEK_OFFSET,
+
+                C.HOUR_ENDING_UTC
+
+            )
+
+        AND H.DEMAND_MW > 0
+
+    GROUP BY
+        C.BALANCING_AUTHORITY_KEY,
+        C.HOUR_KEY,
+        C.HOUR_ENDING_UTC,
+        C.DEMAND_MW
+
+),
+
+BASELINE_METRICS AS (
+
+    SELECT
+        *,
+
+        BASELINE_Q3_MW - BASELINE_Q1_MW
+            AS BASELINE_IQR_MW
+
+    FROM HISTORICAL_BASELINE
+
+),
+
+CLASSIFIED_ANOMALIES AS (
+
+    SELECT
+        *,
+
+        CASE
+
+            WHEN DEMAND_MW IS NULL
+              OR DEMAND_MW <= 0
+
+                THEN 'DEMAND_QUALITY_EXCLUDED'
+
+            WHEN HISTORICAL_SAMPLE_COUNT < 8
+
+              OR BASELINE_IQR_MW IS NULL
+
+              OR BASELINE_IQR_MW <= 0
+
+                THEN 'BASELINE_UNAVAILABLE'
+
+            WHEN DEMAND_MW >
+
+                BASELINE_Q3_MW
+                + 3.0 * BASELINE_IQR_MW
+
+                THEN 'EXTREME_HIGH'
+
+            WHEN DEMAND_MW <
+
+                BASELINE_Q1_MW
+                - 3.0 * BASELINE_IQR_MW
+
+                THEN 'EXTREME_LOW'
+
+            WHEN DEMAND_MW >
+
+                BASELINE_Q3_MW
+                + 1.5 * BASELINE_IQR_MW
+
+                THEN 'MODERATE_HIGH'
+
+            WHEN DEMAND_MW <
+
+                BASELINE_Q1_MW
+                - 1.5 * BASELINE_IQR_MW
+
+                THEN 'MODERATE_LOW'
+
+            ELSE 'NORMAL'
+
+        END AS ANOMALY_CLASSIFICATION
+
+    FROM BASELINE_METRICS
+
+),
+
+CLASSIFICATION_SUMMARY AS (
+
+    SELECT
+        ANOMALY_CLASSIFICATION,
+
+        COUNT(*) AS HOURLY_RECORDS
+
+    FROM CLASSIFIED_ANOMALIES
+
+    GROUP BY ANOMALY_CLASSIFICATION
+
+),
+
+TEMPORAL_VALIDATION AS (
+
+    SELECT
+
+        COUNT(*) AS SOURCE_RECORDS,
+
+        COALESCE(COUNT_IF(
+
+            LATEST_HISTORICAL_HOUR >= HOUR_ENDING_UTC
+
+        ), 0) AS FUTURE_LEAKAGE_RECORDS,
+
+        COALESCE(COUNT_IF(
+
+            HISTORICAL_SAMPLE_COUNT > 12
+
+            OR EARLIEST_HISTORICAL_HOUR <
+
+                DATEADD(WEEK, -12, HOUR_ENDING_UTC)
+
+            OR LATEST_HISTORICAL_HOUR >
+
+                DATEADD(WEEK, -1, HOUR_ENDING_UTC)
+
+        ), 0) AS INVALID_LOOKBACK_RECORDS,
+
+        COALESCE(COUNT_IF(
+
+            HISTORICAL_SAMPLE_COUNT >= 8
+
+            AND BASELINE_IQR_MW > 0
+
+        ), 0) AS AVAILABLE_BASELINES
+
+    FROM CLASSIFIED_ANOMALIES
+
+),
+
+EXPECTED_CLASSIFICATIONS AS (
+
+    SELECT
+        COLUMN1 AS ANOMALY_CLASSIFICATION,
+
+        COLUMN2 AS EXPECTED_RECORDS
+
+    FROM VALUES
+
+        ('NORMAL', 749129),
+
+        ('DEMAND_QUALITY_EXCLUDED', 139726),
+
+        ('BASELINE_UNAVAILABLE', 71232),
+
+        ('MODERATE_HIGH', 56086),
+
+        ('MODERATE_LOW', 23585),
+
+        ('EXTREME_HIGH', 23591),
+
+        ('EXTREME_LOW', 4627)
+
+),
+
+RECONCILIATION AS (
+
+    SELECT
+
+        COALESCE(
+            C.ANOMALY_CLASSIFICATION,
+            E.ANOMALY_CLASSIFICATION
+        ) AS ANOMALY_CLASSIFICATION,
+
+        COALESCE(C.HOURLY_RECORDS, 0)
+            AS HOURLY_RECORDS,
+
+        COALESCE(E.EXPECTED_RECORDS, 0)
+            AS EXPECTED_RECORDS
+
+    FROM CLASSIFICATION_SUMMARY C
+
+    FULL OUTER JOIN EXPECTED_CLASSIFICATIONS E
+
+        ON C.ANOMALY_CLASSIFICATION =
+           E.ANOMALY_CLASSIFICATION
+
+)
+
+SELECT
+
+    CASE
+
+        WHEN V.SOURCE_RECORDS = 1067976
+
+         AND V.FUTURE_LEAKAGE_RECORDS = 0
+
+         AND V.INVALID_LOOKBACK_RECORDS = 0
+
+         AND V.AVAILABLE_BASELINES = 858543
+
+         AND COUNT(*) OVER () = 7
+
+         AND SUM(R.HOURLY_RECORDS) OVER () = 1067976
+
+         AND R.HOURLY_RECORDS = R.EXPECTED_RECORDS
+
+        THEN 'PASSED'
+
+        ELSE 'FAILED'
+
+    END AS RECONCILIATION_STATUS,
+
+    R.ANOMALY_CLASSIFICATION,
+
+    R.HOURLY_RECORDS,
+
+    R.EXPECTED_RECORDS,
+
+    R.HOURLY_RECORDS - R.EXPECTED_RECORDS
+        AS CLASSIFICATION_DIFFERENCE,
+
+    V.FUTURE_LEAKAGE_RECORDS,
+
+    V.INVALID_LOOKBACK_RECORDS
+
+FROM RECONCILIATION R
+
+CROSS JOIN TEMPORAL_VALIDATION V
+
+ORDER BY R.HOURLY_RECORDS DESC;
+
+
+
+
+
+
+
+
+
+
+
+-- ============================================================
+-- 10.12.3 Data Quality and Weather Context Integration
+-- ============================================================
+
+WITH HOURLY_SOURCE AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+        HOUR_ENDING_UTC,
+        DEMAND_MW,
+        DEMAND_FORECAST_MW,
+        WEATHER_STATION_KEY
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+),
+
+TEMPORAL_CONTEXT AS (
+
+    SELECT
+        *,
+
+        ROW_NUMBER() OVER (
+            PARTITION BY BALANCING_AUTHORITY_KEY
+            ORDER BY HOUR_ENDING_UTC
+        ) AS HOUR_SEQUENCE,
+
+        LAG(HOUR_ENDING_UTC) OVER (
+            PARTITION BY BALANCING_AUTHORITY_KEY
+            ORDER BY HOUR_ENDING_UTC
+        ) AS PREVIOUS_HOUR_ENDING_UTC
+
+    FROM HOURLY_SOURCE
+
+),
+
+WEATHER_CONTEXT AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+        WEATHER_STATION_KEY,
+        STATION,
+        AVG_TEMPERATURE_C
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_WEATHER_HOURLY
+
+),
+
+INTEGRATED_CONTEXT AS (
+
+    SELECT
+        H.BALANCING_AUTHORITY_KEY,
+        H.HOUR_KEY,
+        H.HOUR_ENDING_UTC,
+
+        H.DEMAND_MW,
+        H.DEMAND_FORECAST_MW,
+
+        W.STATION,
+        W.AVG_TEMPERATURE_C,
+
+        CASE
+            WHEN H.DEMAND_MW IS NULL
+                THEN 'MISSING_DEMAND'
+
+            WHEN H.DEMAND_MW = 0
+                THEN 'ZERO_DEMAND'
+
+            WHEN H.DEMAND_MW < 0
+                THEN 'NEGATIVE_DEMAND'
+
+            ELSE 'POSITIVE_DEMAND'
+
+        END AS DEMAND_QUALITY_STATUS,
+
+        CASE
+            WHEN H.DEMAND_FORECAST_MW IS NULL
+                THEN 'MISSING_FORECAST'
+
+            WHEN H.DEMAND_FORECAST_MW < 0
+                THEN 'NEGATIVE_FORECAST'
+
+            WHEN H.DEMAND_FORECAST_MW = 0
+                THEN 'ZERO_FORECAST'
+
+            ELSE 'POSITIVE_FORECAST'
+
+        END AS FORECAST_QUALITY_STATUS,
+
+        CASE
+            WHEN W.HOUR_KEY IS NULL
+                THEN 'WEATHER_UNAVAILABLE'
+
+            WHEN W.AVG_TEMPERATURE_C IS NULL
+                OR H.DEMAND_MW IS NULL
+                OR H.DEMAND_MW <= 0
+                THEN 'WEATHER_DEMAND_PAIR_INVALID'
+
+            ELSE 'VALID_WEATHER_DEMAND_PAIR'
+
+        END AS WEATHER_CONTEXT_STATUS,
+
+        CASE
+            WHEN H.HOUR_SEQUENCE = 1
+                THEN 'FIRST_OBSERVED_HOUR'
+
+            WHEN H.PREVIOUS_HOUR_ENDING_UTC =
+                DATEADD(HOUR, -1, H.HOUR_ENDING_UTC)
+                THEN 'CONTIGUOUS_HOUR'
+
+            ELSE 'UNEXPECTED_TEMPORAL_GAP'
+
+        END AS TEMPORAL_CONTEXT_STATUS
+
+    FROM TEMPORAL_CONTEXT H
+
+    LEFT JOIN WEATHER_CONTEXT W
+
+        ON H.BALANCING_AUTHORITY_KEY =
+            W.BALANCING_AUTHORITY_KEY
+
+        AND H.HOUR_KEY = W.HOUR_KEY
+
+        AND H.WEATHER_STATION_KEY =
+            W.WEATHER_STATION_KEY
+
+),
+
+CONTEXT_SUMMARY AS (
+
+    SELECT
+        'DEMAND_QUALITY' AS CONTEXT_TYPE,
+        DEMAND_QUALITY_STATUS AS CONTEXT_STATUS,
+        COUNT(*) AS HOURLY_RECORDS
+
+    FROM INTEGRATED_CONTEXT
+
+    GROUP BY DEMAND_QUALITY_STATUS
+
+    UNION ALL
+
+    SELECT
+        'FORECAST_QUALITY',
+        FORECAST_QUALITY_STATUS,
+        COUNT(*)
+
+    FROM INTEGRATED_CONTEXT
+
+    GROUP BY FORECAST_QUALITY_STATUS
+
+    UNION ALL
+
+    SELECT
+        'WEATHER_CONTEXT',
+        WEATHER_CONTEXT_STATUS,
+        COUNT(*)
+
+    FROM INTEGRATED_CONTEXT
+
+    GROUP BY WEATHER_CONTEXT_STATUS
+
+    UNION ALL
+
+    SELECT
+        'TEMPORAL_CONTEXT',
+        TEMPORAL_CONTEXT_STATUS,
+        COUNT(*)
+
+    FROM INTEGRATED_CONTEXT
+
+    GROUP BY TEMPORAL_CONTEXT_STATUS
+
+),
+
+EXPECTED_COUNTS AS (
+
+    SELECT
+        COLUMN1 AS CONTEXT_TYPE,
+        COLUMN2 AS CONTEXT_STATUS,
+        COLUMN3 AS EXPECTED_RECORDS
+
+    FROM VALUES
+
+        ('DEMAND_QUALITY',
+         'POSITIVE_DEMAND', 928250),
+
+        ('DEMAND_QUALITY',
+         'MISSING_DEMAND', 139254),
+
+        ('DEMAND_QUALITY',
+         'ZERO_DEMAND', 307),
+
+        ('DEMAND_QUALITY',
+         'NEGATIVE_DEMAND', 165),
+
+        ('FORECAST_QUALITY',
+         'POSITIVE_FORECAST', 926540),
+
+        ('FORECAST_QUALITY',
+         'MISSING_FORECAST', 140173),
+
+        ('FORECAST_QUALITY',
+         'ZERO_FORECAST', 706),
+
+        ('FORECAST_QUALITY',
+         'NEGATIVE_FORECAST', 557),
+
+        ('WEATHER_CONTEXT',
+         'VALID_WEATHER_DEMAND_PAIR', 1488),
+
+        ('WEATHER_CONTEXT',
+         'WEATHER_UNAVAILABLE', 1066488),
+
+        ('WEATHER_CONTEXT',
+         'WEATHER_DEMAND_PAIR_INVALID', 0),
+
+        ('TEMPORAL_CONTEXT',
+         'CONTIGUOUS_HOUR', 1067914),
+
+        ('TEMPORAL_CONTEXT',
+         'FIRST_OBSERVED_HOUR', 62),
+
+        ('TEMPORAL_CONTEXT',
+         'UNEXPECTED_TEMPORAL_GAP', 0)
+
+),
+
+SOURCE_VALIDATION AS (
+
+    SELECT
+        COUNT(*) AS SOURCE_RECORDS,
+
+        COUNT(
+            DISTINCT BALANCING_AUTHORITY_KEY,
+                     HOUR_KEY
+        ) AS UNIQUE_SOURCE_RECORDS
+
+    FROM HOURLY_SOURCE
+
+),
+
+INTEGRATION_VALIDATION AS (
+
+    SELECT
+        COUNT(*) AS INTEGRATED_RECORDS,
+
+        COUNT(
+            DISTINCT BALANCING_AUTHORITY_KEY,
+                     HOUR_KEY
+        ) AS UNIQUE_INTEGRATED_RECORDS
+
+    FROM INTEGRATED_CONTEXT
+
+),
+
+RECONCILIATION AS (
+
+    SELECT
+        COALESCE(
+            E.CONTEXT_TYPE,
+            A.CONTEXT_TYPE
+        ) AS CONTEXT_TYPE,
+
+        COALESCE(
+            E.CONTEXT_STATUS,
+            A.CONTEXT_STATUS
+        ) AS CONTEXT_STATUS,
+
+        COALESCE(
+            A.HOURLY_RECORDS, 0
+        ) AS HOURLY_RECORDS,
+
+        E.EXPECTED_RECORDS
+
+    FROM EXPECTED_COUNTS E
+
+    FULL OUTER JOIN CONTEXT_SUMMARY A
+
+        ON E.CONTEXT_TYPE = A.CONTEXT_TYPE
+
+        AND E.CONTEXT_STATUS = A.CONTEXT_STATUS
+
+)
+
+SELECT
+
+    CASE
+        WHEN S.SOURCE_RECORDS = 1067976
+
+            AND S.SOURCE_RECORDS =
+                S.UNIQUE_SOURCE_RECORDS
+
+            AND S.SOURCE_RECORDS =
+                I.INTEGRATED_RECORDS
+
+            AND I.INTEGRATED_RECORDS =
+                I.UNIQUE_INTEGRATED_RECORDS
+
+            AND R.HOURLY_RECORDS =
+                R.EXPECTED_RECORDS
+
+        THEN 'PASSED'
+
+        ELSE 'FAILED'
+
+    END AS RECONCILIATION_STATUS,
+
+    R.CONTEXT_TYPE,
+    R.CONTEXT_STATUS,
+    R.HOURLY_RECORDS,
+    R.EXPECTED_RECORDS,
+
+    R.HOURLY_RECORDS -
+        R.EXPECTED_RECORDS AS RECORD_DIFFERENCE,
+
+    I.INTEGRATED_RECORDS -
+        I.UNIQUE_INTEGRATED_RECORDS
+        AS DUPLICATE_OR_INVALID_KEY_RECORDS,
+
+    I.INTEGRATED_RECORDS -
+        S.SOURCE_RECORDS
+        AS INTEGRATION_ROW_DIFFERENCE
+
+FROM RECONCILIATION R
+
+CROSS JOIN SOURCE_VALIDATION S
+
+CROSS JOIN INTEGRATION_VALIDATION I
+
+ORDER BY
+    R.CONTEXT_TYPE,
+    R.HOURLY_RECORDS DESC;
+
+
+
+
+
+
+
+-- ============================================================
+-- 10.12.4 Unified Anomaly Severity and Prioritization
+-- ============================================================
+
+WITH HOURLY_SOURCE AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+        HOUR_ENDING_UTC,
+        DEMAND_MW,
+        DEMAND_FORECAST_MW,
+        REGIONAL_NET_GENERATION_MW,
+        TOTAL_INTERCHANGE_MW
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+),
+
+WEEK_OFFSETS AS (
+
+    SELECT
+        ROW_NUMBER() OVER (
+            ORDER BY SEQ4()
+        ) AS WEEK_OFFSET
+
+    FROM TABLE(GENERATOR(ROWCOUNT => 12))
+
+),
+
+HISTORICAL_BASELINES AS (
+
+    SELECT
+        C.BALANCING_AUTHORITY_KEY,
+        C.HOUR_KEY,
+
+        COUNT(H.DEMAND_MW) AS HISTORY_OBSERVATIONS,
+
+        PERCENTILE_CONT(0.25)
+            WITHIN GROUP (
+                ORDER BY H.DEMAND_MW
+            ) AS Q1_DEMAND_MW,
+
+        PERCENTILE_CONT(0.75)
+            WITHIN GROUP (
+                ORDER BY H.DEMAND_MW
+            ) AS Q3_DEMAND_MW
+
+    FROM HOURLY_SOURCE C
+
+    CROSS JOIN WEEK_OFFSETS W
+
+    LEFT JOIN HOURLY_SOURCE H
+
+        ON C.BALANCING_AUTHORITY_KEY =
+            H.BALANCING_AUTHORITY_KEY
+
+        AND H.HOUR_ENDING_UTC =
+            DATEADD(
+                WEEK,
+                -W.WEEK_OFFSET,
+                C.HOUR_ENDING_UTC
+            )
+
+        AND H.DEMAND_MW > 0
+
+    GROUP BY
+        C.BALANCING_AUTHORITY_KEY,
+        C.HOUR_KEY
+
+),
+
+TEMPORAL_FEATURES AS (
+
+    SELECT
+        *,
+
+        LAG(DEMAND_MW) OVER (
+            PARTITION BY BALANCING_AUTHORITY_KEY
+            ORDER BY HOUR_ENDING_UTC
+        ) AS PREVIOUS_DEMAND_MW,
+
+        LAG(HOUR_ENDING_UTC) OVER (
+            PARTITION BY BALANCING_AUTHORITY_KEY
+            ORDER BY HOUR_ENDING_UTC
+        ) AS PREVIOUS_HOUR
+
+    FROM HOURLY_SOURCE
+
+),
+
+ANALYTICAL_FEATURES AS (
+
+    SELECT
+        T.*,
+
+        B.HISTORY_OBSERVATIONS,
+        B.Q1_DEMAND_MW,
+        B.Q3_DEMAND_MW,
+
+        B.Q3_DEMAND_MW -
+            B.Q1_DEMAND_MW AS DEMAND_IQR,
+
+        T.DEMAND_MW -
+            T.PREVIOUS_DEMAND_MW AS RAMP_MW,
+
+        T.DEMAND_FORECAST_MW -
+            T.DEMAND_MW AS FORECAST_ERROR_MW,
+
+        T.REGIONAL_NET_GENERATION_MW -
+            T.TOTAL_INTERCHANGE_MW -
+            T.DEMAND_MW AS GRID_RESIDUAL_MW
+
+    FROM TEMPORAL_FEATURES T
+
+    LEFT JOIN HISTORICAL_BASELINES B
+
+        ON T.BALANCING_AUTHORITY_KEY =
+            B.BALANCING_AUTHORITY_KEY
+
+        AND T.HOUR_KEY = B.HOUR_KEY
+
+),
+
+SIGNAL_SCORING AS (
+
+    SELECT
+        *,
+
+        -- Statistical demand anomaly
+
+        CASE
+            WHEN DEMAND_MW IS NULL
+                OR DEMAND_MW <= 0
+                OR COALESCE(HISTORY_OBSERVATIONS, 0) < 8
+                OR DEMAND_IQR IS NULL
+                OR DEMAND_IQR <= 0
+
+                THEN NULL
+
+            WHEN DEMAND_MW >
+                Q3_DEMAND_MW + 3 * DEMAND_IQR
+
+                OR DEMAND_MW <
+                Q1_DEMAND_MW - 3 * DEMAND_IQR
+
+                THEN 2
+
+            WHEN DEMAND_MW >
+                Q3_DEMAND_MW + 1.5 * DEMAND_IQR
+
+                OR DEMAND_MW <
+                Q1_DEMAND_MW - 1.5 * DEMAND_IQR
+
+                THEN 1
+
+            ELSE 0
+
+        END AS STATISTICAL_SEVERITY,
+
+        -- Demand ramp anomaly
+
+        CASE
+            WHEN DEMAND_MW IS NULL
+                OR DEMAND_MW <= 0
+                OR PREVIOUS_DEMAND_MW IS NULL
+                OR PREVIOUS_DEMAND_MW <= 0
+                OR PREVIOUS_HOUR IS NULL
+                OR PREVIOUS_HOUR <>
+                    DATEADD(HOUR, -1, HOUR_ENDING_UTC)
+
+                THEN NULL
+
+            WHEN ABS(RAMP_MW) >= 500
+
+                AND ABS(RAMP_MW) * 100 >=
+                    PREVIOUS_DEMAND_MW * 50
+
+                THEN 2
+
+            WHEN ABS(RAMP_MW) >= 100
+
+                AND ABS(RAMP_MW) * 100 >=
+                    PREVIOUS_DEMAND_MW * 20
+
+                THEN 1
+
+            ELSE 0
+
+        END AS RAMP_SEVERITY,
+
+        -- Forecast error anomaly
+
+        CASE
+            WHEN DEMAND_MW IS NULL
+                OR DEMAND_MW <= 0
+                OR DEMAND_FORECAST_MW IS NULL
+                OR DEMAND_FORECAST_MW < 0
+
+                THEN NULL
+
+            WHEN ABS(FORECAST_ERROR_MW) >= 500
+
+                AND ABS(FORECAST_ERROR_MW) * 100 >=
+                    DEMAND_MW * 50
+
+                THEN 2
+
+            WHEN ABS(FORECAST_ERROR_MW) >= 100
+
+                AND ABS(FORECAST_ERROR_MW) * 100 >=
+                    DEMAND_MW * 20
+
+                THEN 1
+
+            ELSE 0
+
+        END AS FORECAST_SEVERITY,
+
+        -- Grid balance discrepancy
+
+        CASE
+            WHEN DEMAND_MW IS NULL
+                OR DEMAND_MW <= 0
+                OR REGIONAL_NET_GENERATION_MW IS NULL
+                OR TOTAL_INTERCHANGE_MW IS NULL
+
+                THEN NULL
+
+            WHEN ABS(GRID_RESIDUAL_MW) >= 500
+
+                AND ABS(GRID_RESIDUAL_MW) * 100 >=
+                    DEMAND_MW * 20
+
+                THEN 2
+
+            WHEN ABS(GRID_RESIDUAL_MW) >= 100
+
+                AND ABS(GRID_RESIDUAL_MW) * 100 >=
+                    DEMAND_MW * 5
+
+                THEN 1
+
+            ELSE 0
+
+        END AS GRID_BALANCE_SEVERITY
+
+    FROM ANALYTICAL_FEATURES
+
+),
+
+UNIFIED_SCORING AS (
+
+    SELECT
+        *,
+
+        IFF(STATISTICAL_SEVERITY IS NOT NULL, 1, 0) +
+        IFF(RAMP_SEVERITY IS NOT NULL, 1, 0) +
+        IFF(FORECAST_SEVERITY IS NOT NULL, 1, 0) +
+        IFF(GRID_BALANCE_SEVERITY IS NOT NULL, 1, 0)
+
+            AS ELIGIBLE_SIGNAL_COUNT,
+
+        IFF(STATISTICAL_SEVERITY >= 1, 1, 0) +
+        IFF(RAMP_SEVERITY >= 1, 1, 0) +
+        IFF(FORECAST_SEVERITY >= 1, 1, 0) +
+        IFF(GRID_BALANCE_SEVERITY >= 1, 1, 0)
+
+            AS FLAGGED_SIGNAL_COUNT,
+
+        IFF(STATISTICAL_SEVERITY = 2, 1, 0) +
+        IFF(RAMP_SEVERITY = 2, 1, 0) +
+        IFF(FORECAST_SEVERITY = 2, 1, 0) +
+        IFF(GRID_BALANCE_SEVERITY = 2, 1, 0)
+
+            AS EXTREME_SIGNAL_COUNT,
+
+        GREATEST_IGNORE_NULLS(
+            STATISTICAL_SEVERITY,
+            RAMP_SEVERITY,
+            FORECAST_SEVERITY,
+            GRID_BALANCE_SEVERITY
+        ) AS MAXIMUM_SIGNAL_SEVERITY
+
+    FROM SIGNAL_SCORING
+
+),
+
+PRIORITY_CLASSIFICATION AS (
+
+    SELECT
+        *,
+
+        CASE
+            WHEN ELIGIBLE_SIGNAL_COUNT = 0
+                THEN 'NOT_EVALUATED'
+
+            WHEN MAXIMUM_SIGNAL_SEVERITY = 2
+                THEN 'P1_EXTREME'
+
+            WHEN MAXIMUM_SIGNAL_SEVERITY = 1
+                THEN 'P2_SIGNIFICANT'
+
+            WHEN ELIGIBLE_SIGNAL_COUNT = 4
+                THEN 'P3_NORMAL'
+
+            ELSE 'P4_PARTIAL_COVERAGE'
+
+        END AS ANOMALY_PRIORITY,
+
+        ROUND(
+            ELIGIBLE_SIGNAL_COUNT * 100.0 / 4,
+            2
+        ) AS SIGNAL_COVERAGE_PCT
+
+    FROM UNIFIED_SCORING
+
+),
+
+PRIORITY_SUMMARY AS (
+
+    SELECT
+        ANOMALY_PRIORITY,
+
+        COUNT(*) AS HOURLY_RECORDS,
+
+        COUNT(
+            DISTINCT BALANCING_AUTHORITY_KEY
+        ) AS BALANCING_AUTHORITIES,
+
+        SUM(ELIGIBLE_SIGNAL_COUNT)
+            AS ELIGIBLE_SIGNALS,
+
+        SUM(FLAGGED_SIGNAL_COUNT)
+            AS FLAGGED_SIGNALS,
+
+        SUM(EXTREME_SIGNAL_COUNT)
+            AS EXTREME_SIGNALS,
+
+        ROUND(
+            AVG(SIGNAL_COVERAGE_PCT),
+            4
+        ) AS AVG_SIGNAL_COVERAGE_PCT
+
+    FROM PRIORITY_CLASSIFICATION
+
+    GROUP BY ANOMALY_PRIORITY
+
+),
+
+VALIDATION AS (
+
+    SELECT
+        COUNT(*) AS TOTAL_RECORDS,
+
+        COUNT(
+            DISTINCT BALANCING_AUTHORITY_KEY,
+                     HOUR_KEY
+        ) AS UNIQUE_RECORDS,
+
+        COUNT(STATISTICAL_SEVERITY)
+            AS STATISTICAL_ELIGIBLE,
+
+        COUNT(RAMP_SEVERITY)
+            AS RAMP_ELIGIBLE,
+
+        COUNT(FORECAST_SEVERITY)
+            AS FORECAST_ELIGIBLE,
+
+        COUNT(GRID_BALANCE_SEVERITY)
+            AS GRID_ELIGIBLE,
+
+        COUNT_IF(STATISTICAL_SEVERITY = 1)
+            AS STATISTICAL_MODERATE,
+
+        COUNT_IF(STATISTICAL_SEVERITY = 2)
+            AS STATISTICAL_EXTREME,
+
+        COUNT_IF(RAMP_SEVERITY = 1)
+            AS RAMP_SIGNIFICANT,
+
+        COUNT_IF(RAMP_SEVERITY = 2)
+            AS RAMP_EXTREME,
+
+        COUNT_IF(FORECAST_SEVERITY = 1)
+            AS FORECAST_SIGNIFICANT,
+
+        COUNT_IF(FORECAST_SEVERITY = 2)
+            AS FORECAST_EXTREME,
+
+        COUNT_IF(GRID_BALANCE_SEVERITY = 1)
+            AS GRID_SIGNIFICANT,
+
+        COUNT_IF(GRID_BALANCE_SEVERITY = 2)
+            AS GRID_EXTREME,
+
+        SUM(FLAGGED_SIGNAL_COUNT)
+            AS TOTAL_FLAGGED_SIGNALS,
+
+        SUM(EXTREME_SIGNAL_COUNT)
+            AS TOTAL_EXTREME_SIGNALS,
+
+        SUM(
+            IFF(
+                FLAGGED_SIGNAL_COUNT >
+                    ELIGIBLE_SIGNAL_COUNT
+
+                OR EXTREME_SIGNAL_COUNT >
+                    FLAGGED_SIGNAL_COUNT
+
+                OR ELIGIBLE_SIGNAL_COUNT > 4,
+
+                1, 0
+            )
+        ) AS INVALID_SIGNAL_RECORDS
+
+    FROM PRIORITY_CLASSIFICATION
+
+)
+
+SELECT
+
+    CASE
+        WHEN V.TOTAL_RECORDS = 1067976
+
+            AND V.UNIQUE_RECORDS = 1067976
+
+            AND V.STATISTICAL_ELIGIBLE = 857018
+            AND V.RAMP_ELIGIBLE = 927974
+            AND V.FORECAST_ELIGIBLE = 926092
+            AND V.GRID_ELIGIBLE = 925956
+
+            AND V.STATISTICAL_MODERATE = 79671
+            AND V.STATISTICAL_EXTREME = 28218
+
+            AND V.RAMP_SIGNIFICANT = 1082
+            AND V.RAMP_EXTREME = 256
+
+            AND V.FORECAST_SIGNIFICANT = 38288
+            AND V.FORECAST_EXTREME = 2825
+
+            AND V.GRID_SIGNIFICANT = 9190
+            AND V.GRID_EXTREME = 13259
+
+            AND V.TOTAL_FLAGGED_SIGNALS = 172789
+
+            AND V.TOTAL_EXTREME_SIGNALS = 44558
+
+            AND V.INVALID_SIGNAL_RECORDS = 0
+
+        THEN 'PASSED'
+
+        ELSE 'FAILED'
+
+    END AS FINAL_STATUS,
+
+    P.ANOMALY_PRIORITY,
+    P.HOURLY_RECORDS,
+    P.BALANCING_AUTHORITIES,
+    P.ELIGIBLE_SIGNALS,
+    P.FLAGGED_SIGNALS,
+    P.EXTREME_SIGNALS,
+    P.AVG_SIGNAL_COVERAGE_PCT
+
+FROM PRIORITY_SUMMARY P
+
+CROSS JOIN VALIDATION V
+
+ORDER BY
+    CASE P.ANOMALY_PRIORITY
+        WHEN 'P1_EXTREME' THEN 1
+        WHEN 'P2_SIGNIFICANT' THEN 2
+        WHEN 'P3_NORMAL' THEN 3
+        WHEN 'P4_PARTIAL_COVERAGE' THEN 4
+        ELSE 5
+    END;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- ============================================================
+-- 10.12.5 Multi-Signal Anomaly Co-occurrence Analysis
+-- ============================================================
+
+WITH HOURLY_SOURCE AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+        HOUR_ENDING_UTC,
+        DEMAND_MW,
+        DEMAND_FORECAST_MW,
+        REGIONAL_NET_GENERATION_MW,
+        TOTAL_INTERCHANGE_MW
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+),
+
+WEEK_OFFSETS AS (
+
+    SELECT
+        ROW_NUMBER() OVER (
+            ORDER BY SEQ4()
+        ) AS WEEK_OFFSET
+
+    FROM TABLE(GENERATOR(ROWCOUNT => 12))
+
+),
+
+BASELINES AS (
+
+    SELECT
+        C.BALANCING_AUTHORITY_KEY,
+        C.HOUR_KEY,
+
+        COUNT(H.DEMAND_MW) AS HISTORY_OBSERVATIONS,
+
+        PERCENTILE_CONT(0.25)
+            WITHIN GROUP (
+                ORDER BY H.DEMAND_MW
+            ) AS Q1,
+
+        PERCENTILE_CONT(0.75)
+            WITHIN GROUP (
+                ORDER BY H.DEMAND_MW
+            ) AS Q3
+
+    FROM HOURLY_SOURCE C
+
+    CROSS JOIN WEEK_OFFSETS W
+
+    LEFT JOIN HOURLY_SOURCE H
+
+        ON C.BALANCING_AUTHORITY_KEY =
+            H.BALANCING_AUTHORITY_KEY
+
+        AND H.HOUR_ENDING_UTC =
+            DATEADD(
+                WEEK,
+                -W.WEEK_OFFSET,
+                C.HOUR_ENDING_UTC
+            )
+
+        AND H.DEMAND_MW > 0
+
+    GROUP BY
+        C.BALANCING_AUTHORITY_KEY,
+        C.HOUR_KEY
+
+),
+
+TEMPORAL_FEATURES AS (
+
+    SELECT
+        *,
+
+        LAG(DEMAND_MW) OVER (
+            PARTITION BY BALANCING_AUTHORITY_KEY
+            ORDER BY HOUR_ENDING_UTC
+        ) AS PREVIOUS_DEMAND_MW,
+
+        LAG(HOUR_ENDING_UTC) OVER (
+            PARTITION BY BALANCING_AUTHORITY_KEY
+            ORDER BY HOUR_ENDING_UTC
+        ) AS PREVIOUS_HOUR
+
+    FROM HOURLY_SOURCE
+
+),
+
+FEATURES AS (
+
+    SELECT
+        T.*,
+
+        B.HISTORY_OBSERVATIONS,
+        B.Q1,
+        B.Q3,
+        B.Q3 - B.Q1 AS IQR,
+
+        ABS(
+            T.DEMAND_MW -
+            T.PREVIOUS_DEMAND_MW
+        ) AS ABS_RAMP_MW,
+
+        ABS(
+            T.DEMAND_FORECAST_MW -
+            T.DEMAND_MW
+        ) AS ABS_FORECAST_ERROR_MW,
+
+        ABS(
+            T.REGIONAL_NET_GENERATION_MW -
+            T.TOTAL_INTERCHANGE_MW -
+            T.DEMAND_MW
+        ) AS ABS_GRID_RESIDUAL_MW
+
+    FROM TEMPORAL_FEATURES T
+
+    LEFT JOIN BASELINES B
+
+        ON T.BALANCING_AUTHORITY_KEY =
+            B.BALANCING_AUTHORITY_KEY
+
+        AND T.HOUR_KEY = B.HOUR_KEY
+
+),
+
+SIGNAL_SEVERITIES AS (
+
+    SELECT
+        *,
+
+        CASE
+            WHEN DEMAND_MW IS NULL
+                OR DEMAND_MW <= 0
+                OR COALESCE(HISTORY_OBSERVATIONS, 0) < 8
+                OR IQR IS NULL
+                OR IQR <= 0
+
+                THEN NULL
+
+            WHEN DEMAND_MW > Q3 + 3 * IQR
+                OR DEMAND_MW < Q1 - 3 * IQR
+
+                THEN 2
+
+            WHEN DEMAND_MW > Q3 + 1.5 * IQR
+                OR DEMAND_MW < Q1 - 1.5 * IQR
+
+                THEN 1
+
+            ELSE 0
+
+        END AS STATISTICAL_SEVERITY,
+
+        CASE
+            WHEN DEMAND_MW IS NULL
+                OR DEMAND_MW <= 0
+                OR PREVIOUS_DEMAND_MW IS NULL
+                OR PREVIOUS_DEMAND_MW <= 0
+                OR PREVIOUS_HOUR IS NULL
+                OR PREVIOUS_HOUR <>
+                    DATEADD(HOUR, -1, HOUR_ENDING_UTC)
+
+                THEN NULL
+
+            WHEN ABS_RAMP_MW >= 500
+                AND ABS_RAMP_MW * 100 >=
+                    PREVIOUS_DEMAND_MW * 50
+
+                THEN 2
+
+            WHEN ABS_RAMP_MW >= 100
+                AND ABS_RAMP_MW * 100 >=
+                    PREVIOUS_DEMAND_MW * 20
+
+                THEN 1
+
+            ELSE 0
+
+        END AS RAMP_SEVERITY,
+
+        CASE
+            WHEN DEMAND_MW IS NULL
+                OR DEMAND_MW <= 0
+                OR DEMAND_FORECAST_MW IS NULL
+                OR DEMAND_FORECAST_MW < 0
+
+                THEN NULL
+
+            WHEN ABS_FORECAST_ERROR_MW >= 500
+                AND ABS_FORECAST_ERROR_MW * 100 >=
+                    DEMAND_MW * 50
+
+                THEN 2
+
+            WHEN ABS_FORECAST_ERROR_MW >= 100
+                AND ABS_FORECAST_ERROR_MW * 100 >=
+                    DEMAND_MW * 20
+
+                THEN 1
+
+            ELSE 0
+
+        END AS FORECAST_SEVERITY,
+
+        CASE
+            WHEN DEMAND_MW IS NULL
+                OR DEMAND_MW <= 0
+                OR REGIONAL_NET_GENERATION_MW IS NULL
+                OR TOTAL_INTERCHANGE_MW IS NULL
+
+                THEN NULL
+
+            WHEN ABS_GRID_RESIDUAL_MW >= 500
+                AND ABS_GRID_RESIDUAL_MW * 100 >=
+                    DEMAND_MW * 20
+
+                THEN 2
+
+            WHEN ABS_GRID_RESIDUAL_MW >= 100
+                AND ABS_GRID_RESIDUAL_MW * 100 >=
+                    DEMAND_MW * 5
+
+                THEN 1
+
+            ELSE 0
+
+        END AS GRID_SEVERITY
+
+    FROM FEATURES
+
+),
+
+SIGNAL_FLAGS AS (
+
+    SELECT
+        *,
+
+        IFF(STATISTICAL_SEVERITY >= 1, 1, 0)
+            AS STATISTICAL_FLAG,
+
+        IFF(RAMP_SEVERITY >= 1, 1, 0)
+            AS RAMP_FLAG,
+
+        IFF(FORECAST_SEVERITY >= 1, 1, 0)
+            AS FORECAST_FLAG,
+
+        IFF(GRID_SEVERITY >= 1, 1, 0)
+            AS GRID_FLAG,
+
+        IFF(STATISTICAL_SEVERITY IS NOT NULL, 1, 0) +
+        IFF(RAMP_SEVERITY IS NOT NULL, 1, 0) +
+        IFF(FORECAST_SEVERITY IS NOT NULL, 1, 0) +
+        IFF(GRID_SEVERITY IS NOT NULL, 1, 0)
+
+            AS ELIGIBLE_SIGNAL_COUNT,
+
+        IFF(STATISTICAL_SEVERITY = 2, 1, 0) +
+        IFF(RAMP_SEVERITY = 2, 1, 0) +
+        IFF(FORECAST_SEVERITY = 2, 1, 0) +
+        IFF(GRID_SEVERITY = 2, 1, 0)
+
+            AS EXTREME_SIGNAL_COUNT
+
+    FROM SIGNAL_SEVERITIES
+
+),
+
+SIGNAL_COMBINATIONS AS (
+
+    SELECT
+        *,
+
+        STATISTICAL_FLAG +
+        RAMP_FLAG +
+        FORECAST_FLAG +
+        GRID_FLAG AS FLAGGED_SIGNAL_COUNT,
+
+        STATISTICAL_FLAG +
+        RAMP_FLAG * 2 +
+        FORECAST_FLAG * 4 +
+        GRID_FLAG * 8 AS SIGNAL_BITMASK,
+
+        ARRAY_TO_STRING(
+
+            ARRAY_CONSTRUCT_COMPACT(
+
+                IFF(
+                    STATISTICAL_FLAG = 1,
+                    'STATISTICAL',
+                    NULL
+                ),
+
+                IFF(
+                    RAMP_FLAG = 1,
+                    'RAMP',
+                    NULL
+                ),
+
+                IFF(
+                    FORECAST_FLAG = 1,
+                    'FORECAST',
+                    NULL
+                ),
+
+                IFF(
+                    GRID_FLAG = 1,
+                    'GRID_BALANCE',
+                    NULL
+                )
+
+            ),
+
+            ' + '
+
+        ) AS SIGNAL_COMBINATION
+
+    FROM SIGNAL_FLAGS
+
+),
+
+COMBINATION_SUMMARY AS (
+
+    SELECT
+        SIGNAL_BITMASK,
+
+        CASE
+            WHEN SIGNAL_BITMASK = 0
+                THEN 'NO_FLAG_DETECTED'
+
+            ELSE SIGNAL_COMBINATION
+
+        END AS SIGNAL_COMBINATION,
+
+        FLAGGED_SIGNAL_COUNT,
+
+        COUNT(*) AS HOURLY_RECORDS,
+
+        COUNT(
+            DISTINCT BALANCING_AUTHORITY_KEY
+        ) AS BALANCING_AUTHORITIES,
+
+        SUM(FLAGGED_SIGNAL_COUNT)
+            AS TOTAL_FLAG_OCCURRENCES,
+
+        SUM(EXTREME_SIGNAL_COUNT)
+            AS EXTREME_FLAG_OCCURRENCES,
+
+        SUM(
+            IFF(EXTREME_SIGNAL_COUNT > 0, 1, 0)
+        ) AS EXTREME_HOURLY_RECORDS
+
+    FROM SIGNAL_COMBINATIONS
+
+    GROUP BY
+        SIGNAL_BITMASK,
+        SIGNAL_COMBINATION,
+        FLAGGED_SIGNAL_COUNT
+
+),
+
+VALIDATION AS (
+
+    SELECT
+        COUNT(*) AS TOTAL_RECORDS,
+
+        COUNT(
+            DISTINCT BALANCING_AUTHORITY_KEY,
+                     HOUR_KEY
+        ) AS UNIQUE_RECORDS,
+
+        SUM(STATISTICAL_FLAG)
+            AS STATISTICAL_FLAGS,
+
+        SUM(RAMP_FLAG)
+            AS RAMP_FLAGS,
+
+        SUM(FORECAST_FLAG)
+            AS FORECAST_FLAGS,
+
+        SUM(GRID_FLAG)
+            AS GRID_FLAGS,
+
+        SUM(FLAGGED_SIGNAL_COUNT)
+            AS TOTAL_FLAG_OCCURRENCES,
+
+        SUM(EXTREME_SIGNAL_COUNT)
+            AS TOTAL_EXTREME_OCCURRENCES,
+
+        SUM(
+            IFF(FLAGGED_SIGNAL_COUNT > 0, 1, 0)
+        ) AS ANOMALOUS_HOURS,
+
+        SUM(
+            IFF(EXTREME_SIGNAL_COUNT > 0, 1, 0)
+        ) AS EXTREME_HOURS,
+
+        SUM(
+            IFF(FLAGGED_SIGNAL_COUNT >= 2, 1, 0)
+        ) AS MULTI_SIGNAL_HOURS,
+
+        SUM(
+            IFF(ELIGIBLE_SIGNAL_COUNT = 0, 1, 0)
+        ) AS NOT_EVALUATED_HOURS,
+
+        SUM(
+            GREATEST(FLAGGED_SIGNAL_COUNT - 1, 0)
+        ) AS ADDITIONAL_FLAG_OCCURRENCES,
+
+        SUM(
+            IFF(
+                FLAGGED_SIGNAL_COUNT >
+                    ELIGIBLE_SIGNAL_COUNT
+
+                OR EXTREME_SIGNAL_COUNT >
+                    FLAGGED_SIGNAL_COUNT
+
+                OR SIGNAL_BITMASK NOT BETWEEN 0 AND 15,
+
+                1, 0
+            )
+        ) AS INVALID_SIGNAL_RECORDS
+
+    FROM SIGNAL_COMBINATIONS
+
+)
+
+SELECT
+
+    CASE
+        WHEN V.TOTAL_RECORDS = 1067976
+            AND V.UNIQUE_RECORDS = 1067976
+
+            AND V.STATISTICAL_FLAGS = 107889
+            AND V.RAMP_FLAGS = 1338
+            AND V.FORECAST_FLAGS = 41113
+            AND V.GRID_FLAGS = 22449
+
+            AND V.TOTAL_FLAG_OCCURRENCES = 172789
+            AND V.TOTAL_EXTREME_OCCURRENCES = 44558
+
+            AND V.ANOMALOUS_HOURS = 163011
+            AND V.EXTREME_HOURS = 43638
+
+            AND V.NOT_EVALUATED_HOURS = 139726
+
+            AND V.ADDITIONAL_FLAG_OCCURRENCES = 9778
+
+            AND V.MULTI_SIGNAL_HOURS > 0
+
+            AND V.INVALID_SIGNAL_RECORDS = 0
+
+        THEN 'PASSED'
+
+        ELSE 'FAILED'
+
+    END AS RECONCILIATION_STATUS,
+
+    C.SIGNAL_BITMASK,
+    C.SIGNAL_COMBINATION,
+    C.FLAGGED_SIGNAL_COUNT,
+    C.HOURLY_RECORDS,
+    C.BALANCING_AUTHORITIES,
+    C.TOTAL_FLAG_OCCURRENCES,
+    C.EXTREME_FLAG_OCCURRENCES,
+    C.EXTREME_HOURLY_RECORDS,
+
+    V.MULTI_SIGNAL_HOURS
+        AS GLOBAL_MULTI_SIGNAL_HOURS
+
+FROM COMBINATION_SUMMARY C
+
+CROSS JOIN VALIDATION V
+
+ORDER BY
+    C.FLAGGED_SIGNAL_COUNT DESC,
+    C.HOURLY_RECORDS DESC;
+
+
+
+
+
+
+
+
+
+
+    -- ============================================================
+-- 10.12.6 Anomaly Event Grouping and Duration Analysis
+-- ============================================================
+
+WITH HOURLY_SOURCE AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+        HOUR_ENDING_UTC,
+        DEMAND_MW,
+        DEMAND_FORECAST_MW,
+        REGIONAL_NET_GENERATION_MW,
+        TOTAL_INTERCHANGE_MW
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+),
+
+WEEK_OFFSETS AS (
+
+    SELECT
+        ROW_NUMBER() OVER (
+            ORDER BY SEQ4()
+        ) AS WEEK_OFFSET
+
+    FROM TABLE(GENERATOR(ROWCOUNT => 12))
+
+),
+
+BASELINES AS (
+
+    SELECT
+        C.BALANCING_AUTHORITY_KEY,
+        C.HOUR_KEY,
+
+        COUNT(H.DEMAND_MW) AS HISTORY_OBSERVATIONS,
+
+        PERCENTILE_CONT(0.25)
+            WITHIN GROUP (
+                ORDER BY H.DEMAND_MW
+            ) AS Q1,
+
+        PERCENTILE_CONT(0.75)
+            WITHIN GROUP (
+                ORDER BY H.DEMAND_MW
+            ) AS Q3
+
+    FROM HOURLY_SOURCE C
+
+    CROSS JOIN WEEK_OFFSETS W
+
+    LEFT JOIN HOURLY_SOURCE H
+
+        ON C.BALANCING_AUTHORITY_KEY =
+            H.BALANCING_AUTHORITY_KEY
+
+        AND H.HOUR_ENDING_UTC =
+            DATEADD(
+                WEEK,
+                -W.WEEK_OFFSET,
+                C.HOUR_ENDING_UTC
+            )
+
+        AND H.DEMAND_MW > 0
+
+    GROUP BY
+        C.BALANCING_AUTHORITY_KEY,
+        C.HOUR_KEY
+
+),
+
+TEMPORAL_FEATURES AS (
+
+    SELECT
+        *,
+
+        LAG(DEMAND_MW) OVER (
+            PARTITION BY BALANCING_AUTHORITY_KEY
+            ORDER BY HOUR_ENDING_UTC
+        ) AS PREVIOUS_DEMAND_MW,
+
+        LAG(HOUR_ENDING_UTC) OVER (
+            PARTITION BY BALANCING_AUTHORITY_KEY
+            ORDER BY HOUR_ENDING_UTC
+        ) AS PREVIOUS_HOUR
+
+    FROM HOURLY_SOURCE
+
+),
+
+FEATURES AS (
+
+    SELECT
+        T.*,
+
+        B.HISTORY_OBSERVATIONS,
+        B.Q1,
+        B.Q3,
+        B.Q3 - B.Q1 AS IQR,
+
+        ABS(
+            T.DEMAND_MW -
+            T.PREVIOUS_DEMAND_MW
+        ) AS ABS_RAMP_MW,
+
+        ABS(
+            T.DEMAND_FORECAST_MW -
+            T.DEMAND_MW
+        ) AS ABS_FORECAST_ERROR_MW,
+
+        ABS(
+            T.REGIONAL_NET_GENERATION_MW -
+            T.TOTAL_INTERCHANGE_MW -
+            T.DEMAND_MW
+        ) AS ABS_GRID_RESIDUAL_MW
+
+    FROM TEMPORAL_FEATURES T
+
+    LEFT JOIN BASELINES B
+
+        ON T.BALANCING_AUTHORITY_KEY =
+            B.BALANCING_AUTHORITY_KEY
+
+        AND T.HOUR_KEY = B.HOUR_KEY
+
+),
+
+SIGNAL_SEVERITIES AS (
+
+    SELECT
+        *,
+
+        CASE
+            WHEN DEMAND_MW IS NULL
+                OR DEMAND_MW <= 0
+                OR COALESCE(HISTORY_OBSERVATIONS, 0) < 8
+                OR IQR IS NULL
+                OR IQR <= 0
+
+                THEN NULL
+
+            WHEN DEMAND_MW > Q3 + 3 * IQR
+                OR DEMAND_MW < Q1 - 3 * IQR
+
+                THEN 2
+
+            WHEN DEMAND_MW > Q3 + 1.5 * IQR
+                OR DEMAND_MW < Q1 - 1.5 * IQR
+
+                THEN 1
+
+            ELSE 0
+
+        END AS STATISTICAL_SEVERITY,
+
+        CASE
+            WHEN DEMAND_MW IS NULL
+                OR DEMAND_MW <= 0
+                OR PREVIOUS_DEMAND_MW IS NULL
+                OR PREVIOUS_DEMAND_MW <= 0
+                OR PREVIOUS_HOUR IS NULL
+                OR PREVIOUS_HOUR <>
+                    DATEADD(HOUR, -1, HOUR_ENDING_UTC)
+
+                THEN NULL
+
+            WHEN ABS_RAMP_MW >= 500
+                AND ABS_RAMP_MW * 100 >=
+                    PREVIOUS_DEMAND_MW * 50
+
+                THEN 2
+
+            WHEN ABS_RAMP_MW >= 100
+                AND ABS_RAMP_MW * 100 >=
+                    PREVIOUS_DEMAND_MW * 20
+
+                THEN 1
+
+            ELSE 0
+
+        END AS RAMP_SEVERITY,
+
+        CASE
+            WHEN DEMAND_MW IS NULL
+                OR DEMAND_MW <= 0
+                OR DEMAND_FORECAST_MW IS NULL
+                OR DEMAND_FORECAST_MW < 0
+
+                THEN NULL
+
+            WHEN ABS_FORECAST_ERROR_MW >= 500
+                AND ABS_FORECAST_ERROR_MW * 100 >=
+                    DEMAND_MW * 50
+
+                THEN 2
+
+            WHEN ABS_FORECAST_ERROR_MW >= 100
+                AND ABS_FORECAST_ERROR_MW * 100 >=
+                    DEMAND_MW * 20
+
+                THEN 1
+
+            ELSE 0
+
+        END AS FORECAST_SEVERITY,
+
+        CASE
+            WHEN DEMAND_MW IS NULL
+                OR DEMAND_MW <= 0
+                OR REGIONAL_NET_GENERATION_MW IS NULL
+                OR TOTAL_INTERCHANGE_MW IS NULL
+
+                THEN NULL
+
+            WHEN ABS_GRID_RESIDUAL_MW >= 500
+                AND ABS_GRID_RESIDUAL_MW * 100 >=
+                    DEMAND_MW * 20
+
+                THEN 2
+
+            WHEN ABS_GRID_RESIDUAL_MW >= 100
+                AND ABS_GRID_RESIDUAL_MW * 100 >=
+                    DEMAND_MW * 5
+
+                THEN 1
+
+            ELSE 0
+
+        END AS GRID_SEVERITY
+
+    FROM FEATURES
+
+),
+
+HOURLY_ANOMALIES AS (
+
+    SELECT
+        *,
+
+        IFF(STATISTICAL_SEVERITY >= 1, 1, 0) +
+        IFF(RAMP_SEVERITY >= 1, 1, 0) +
+        IFF(FORECAST_SEVERITY >= 1, 1, 0) +
+        IFF(GRID_SEVERITY >= 1, 1, 0)
+
+            AS FLAGGED_SIGNAL_COUNT,
+
+        IFF(STATISTICAL_SEVERITY = 2, 1, 0) +
+        IFF(RAMP_SEVERITY = 2, 1, 0) +
+        IFF(FORECAST_SEVERITY = 2, 1, 0) +
+        IFF(GRID_SEVERITY = 2, 1, 0)
+
+            AS EXTREME_SIGNAL_COUNT
+
+    FROM SIGNAL_SEVERITIES
+
+),
+
+FLAGGED_HOURS AS (
+
+    SELECT
+        *,
+
+        LAG(HOUR_ENDING_UTC) OVER (
+
+            PARTITION BY BALANCING_AUTHORITY_KEY
+
+            ORDER BY HOUR_ENDING_UTC
+
+        ) AS PREVIOUS_ANOMALY_HOUR
+
+    FROM HOURLY_ANOMALIES
+
+    WHERE FLAGGED_SIGNAL_COUNT > 0
+
+),
+
+EVENT_BOUNDARIES AS (
+
+    SELECT
+        *,
+
+        CASE
+            WHEN PREVIOUS_ANOMALY_HOUR IS NULL
+
+                OR PREVIOUS_ANOMALY_HOUR <>
+                    DATEADD(HOUR, -1, HOUR_ENDING_UTC)
+
+                THEN 1
+
+            ELSE 0
+
+        END AS NEW_EVENT_FLAG
+
+    FROM FLAGGED_HOURS
+
+),
+
+EVENT_ASSIGNMENT AS (
+
+    SELECT
+        *,
+
+        SUM(NEW_EVENT_FLAG) OVER (
+
+            PARTITION BY BALANCING_AUTHORITY_KEY
+
+            ORDER BY HOUR_ENDING_UTC
+
+            ROWS BETWEEN UNBOUNDED PRECEDING
+                AND CURRENT ROW
+
+        ) AS EVENT_SEQUENCE
+
+    FROM EVENT_BOUNDARIES
+
+),
+
+ANOMALY_EVENTS AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        EVENT_SEQUENCE,
+
+        MIN(HOUR_ENDING_UTC)
+            AS FIRST_FLAGGED_HOUR_ENDING,
+
+        MAX(HOUR_ENDING_UTC)
+            AS LAST_FLAGGED_HOUR_ENDING,
+
+        COUNT(*) AS EVENT_DURATION_HOURS,
+
+        DATEDIFF(
+            HOUR,
+            MIN(HOUR_ENDING_UTC),
+            MAX(HOUR_ENDING_UTC)
+        ) + 1 AS EXPECTED_DURATION_HOURS,
+
+        SUM(FLAGGED_SIGNAL_COUNT)
+            AS EVENT_FLAG_OCCURRENCES,
+
+        SUM(EXTREME_SIGNAL_COUNT)
+            AS EVENT_EXTREME_OCCURRENCES,
+
+        SUM(
+            IFF(EXTREME_SIGNAL_COUNT > 0, 1, 0)
+        ) AS EXTREME_HOURS,
+
+        SUM(
+            IFF(FLAGGED_SIGNAL_COUNT >= 2, 1, 0)
+        ) AS MULTI_SIGNAL_HOURS,
+
+        MAX(FLAGGED_SIGNAL_COUNT)
+            AS MAX_SIMULTANEOUS_SIGNALS
+
+    FROM EVENT_ASSIGNMENT
+
+    GROUP BY
+        BALANCING_AUTHORITY_KEY,
+        EVENT_SEQUENCE
+
+),
+
+CLASSIFIED_EVENTS AS (
+
+    SELECT
+        *,
+
+        CASE
+            WHEN EVENT_EXTREME_OCCURRENCES > 0
+
+                THEN 'P1_EXTREME_EVENT'
+
+            ELSE 'P2_SIGNIFICANT_EVENT'
+
+        END AS EVENT_PRIORITY,
+
+        CASE
+            WHEN EVENT_DURATION_HOURS = 1
+                THEN 'ISOLATED_EVENT'
+
+            WHEN EVENT_DURATION_HOURS <= 5
+                THEN 'SHORT_DURATION_EVENT'
+
+            WHEN EVENT_DURATION_HOURS <= 23
+                THEN 'SUSTAINED_EVENT'
+
+            ELSE 'PROLONGED_EVENT'
+
+        END AS DURATION_CLASSIFICATION
+
+    FROM ANOMALY_EVENTS
+
+),
+
+-- Independently identify event starts using
+-- the complete hourly sequence.
+
+INDEPENDENT_TIMELINE AS (
+
+    SELECT
+        *,
+
+        LAG(FLAGGED_SIGNAL_COUNT) OVER (
+
+            PARTITION BY BALANCING_AUTHORITY_KEY
+
+            ORDER BY HOUR_ENDING_UTC
+
+        ) AS PREVIOUS_FLAGGED_COUNT,
+
+        LAG(HOUR_ENDING_UTC) OVER (
+
+            PARTITION BY BALANCING_AUTHORITY_KEY
+
+            ORDER BY HOUR_ENDING_UTC
+
+        ) AS PREVIOUS_OBSERVED_HOUR
+
+    FROM HOURLY_ANOMALIES
+
+),
+
+INDEPENDENT_VALIDATION AS (
+
+    SELECT
+
+        COUNT(*) AS SOURCE_RECORDS,
+
+        COUNT(
+            DISTINCT BALANCING_AUTHORITY_KEY,
+                     HOUR_KEY
+        ) AS UNIQUE_SOURCE_RECORDS,
+
+        SUM(
+            IFF(FLAGGED_SIGNAL_COUNT > 0, 1, 0)
+        ) AS SOURCE_ANOMALOUS_HOURS,
+
+        SUM(
+
+            IFF(
+
+                FLAGGED_SIGNAL_COUNT > 0
+
+                AND (
+
+                    COALESCE(
+                        PREVIOUS_FLAGGED_COUNT,
+                        0
+                    ) = 0
+
+                    OR PREVIOUS_OBSERVED_HOUR IS NULL
+
+                    OR PREVIOUS_OBSERVED_HOUR <>
+                        DATEADD(
+                            HOUR,
+                            -1,
+                            HOUR_ENDING_UTC
+                        )
+
+                ),
+
+                1, 0
+
+            )
+
+        ) AS INDEPENDENT_EVENT_COUNT
+
+    FROM INDEPENDENT_TIMELINE
+
+),
+
+EVENT_VALIDATION AS (
+
+    SELECT
+        COUNT(*) AS TOTAL_EVENTS,
+
+        SUM(EVENT_DURATION_HOURS)
+            AS TOTAL_ANOMALOUS_HOURS,
+
+        SUM(EVENT_FLAG_OCCURRENCES)
+            AS TOTAL_FLAG_OCCURRENCES,
+
+        SUM(EVENT_EXTREME_OCCURRENCES)
+            AS TOTAL_EXTREME_OCCURRENCES,
+
+        SUM(EXTREME_HOURS)
+            AS TOTAL_EXTREME_HOURS,
+
+        SUM(
+
+            IFF(
+
+                EVENT_DURATION_HOURS <>
+                    EXPECTED_DURATION_HOURS
+
+                OR EVENT_DURATION_HOURS <= 0
+
+                OR EXTREME_HOURS >
+                    EVENT_DURATION_HOURS
+
+                OR MULTI_SIGNAL_HOURS >
+                    EVENT_DURATION_HOURS,
+
+                1, 0
+
+            )
+
+        ) AS INVALID_EVENTS
+
+    FROM CLASSIFIED_EVENTS
+
+),
+
+EVENT_SUMMARY AS (
+
+    SELECT
+        EVENT_PRIORITY,
+        DURATION_CLASSIFICATION,
+
+        COUNT(*) AS ANOMALY_EVENTS,
+
+        SUM(EVENT_DURATION_HOURS)
+            AS ANOMALOUS_HOURS,
+
+        ROUND(
+            AVG(EVENT_DURATION_HOURS),
+            4
+        ) AS AVG_DURATION_HOURS,
+
+        MAX(EVENT_DURATION_HOURS)
+            AS MAX_DURATION_HOURS,
+
+        COUNT(
+            DISTINCT BALANCING_AUTHORITY_KEY
+        ) AS BALANCING_AUTHORITIES,
+
+        SUM(MULTI_SIGNAL_HOURS)
+            AS MULTI_SIGNAL_HOURS
+
+    FROM CLASSIFIED_EVENTS
+
+    GROUP BY
+        EVENT_PRIORITY,
+        DURATION_CLASSIFICATION
+
+)
+
+SELECT
+
+    CASE
+        WHEN I.SOURCE_RECORDS = 1067976
+
+            AND I.UNIQUE_SOURCE_RECORDS = 1067976
+
+            AND I.SOURCE_ANOMALOUS_HOURS = 163011
+
+            AND V.TOTAL_ANOMALOUS_HOURS = 163011
+
+            AND V.TOTAL_FLAG_OCCURRENCES = 172789
+
+            AND V.TOTAL_EXTREME_OCCURRENCES = 44558
+
+            AND V.TOTAL_EXTREME_HOURS = 43638
+
+            AND V.TOTAL_EVENTS =
+                I.INDEPENDENT_EVENT_COUNT
+
+            AND V.INVALID_EVENTS = 0
+
+        THEN 'PASSED'
+
+        ELSE 'FAILED'
+
+    END AS FINAL_STATUS,
+
+    S.EVENT_PRIORITY,
+    S.DURATION_CLASSIFICATION,
+    S.ANOMALY_EVENTS,
+    S.ANOMALOUS_HOURS,
+    S.AVG_DURATION_HOURS,
+    S.MAX_DURATION_HOURS,
+    S.BALANCING_AUTHORITIES,
+    S.MULTI_SIGNAL_HOURS,
+
+    V.TOTAL_EVENTS AS GLOBAL_EVENT_COUNT,
+
+    I.INDEPENDENT_EVENT_COUNT,
+
+    V.INVALID_EVENTS
+
+FROM EVENT_SUMMARY S
+
+CROSS JOIN EVENT_VALIDATION V
+
+CROSS JOIN INDEPENDENT_VALIDATION I
+
+ORDER BY
+    S.EVENT_PRIORITY,
+
+    CASE S.DURATION_CLASSIFICATION
+
+        WHEN 'ISOLATED_EVENT' THEN 1
+
+        WHEN 'SHORT_DURATION_EVENT' THEN 2
+
+        WHEN 'SUSTAINED_EVENT' THEN 3
+
+        ELSE 4
+
+    END;
+
+
+
+
+
+
+
+
+
+-- ============================================================
+-- 10.12.7 Final Unified Anomaly Reconciliation
+-- ============================================================
+
+WITH EVENT_RESULTS AS (
+
+    SELECT
+        FINAL_STATUS,
+        EVENT_PRIORITY,
+        DURATION_CLASSIFICATION,
+        ANOMALY_EVENTS,
+        ANOMALOUS_HOURS,
+        AVG_DURATION_HOURS,
+        MAX_DURATION_HOURS,
+        MULTI_SIGNAL_HOURS,
+        GLOBAL_EVENT_COUNT,
+        INDEPENDENT_EVENT_COUNT,
+        INVALID_EVENTS
+
+    FROM TABLE(
+        RESULT_SCAN(LAST_QUERY_ID())
+    )
+
+),
+
+SOURCE_VALIDATION AS (
+
+    SELECT
+        COUNT(*) AS SOURCE_RECORDS,
+
+        COUNT(
+            DISTINCT BALANCING_AUTHORITY_KEY
+        ) AS SOURCE_AUTHORITIES,
+
+        COUNT(
+            DISTINCT BALANCING_AUTHORITY_KEY,
+                     HOUR_KEY
+        ) AS UNIQUE_SOURCE_RECORDS,
+
+        COUNT_IF(DEMAND_MW > 0)
+            AS POSITIVE_DEMAND_HOURS,
+
+        COUNT_IF(
+            DEMAND_MW IS NULL
+            OR DEMAND_MW <= 0
+        ) AS EXCLUDED_DEMAND_HOURS
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+),
+
+EVENT_VALIDATION AS (
+
+    SELECT
+        COUNT(*) AS SUMMARY_ROWS,
+
+        COUNT(
+            DISTINCT EVENT_PRIORITY,
+                     DURATION_CLASSIFICATION
+        ) AS UNIQUE_SUMMARY_ROWS,
+
+        SUM(
+            IFF(FINAL_STATUS = 'PASSED', 0, 1)
+        ) AS FAILED_RECONCILIATIONS,
+
+        SUM(ANOMALY_EVENTS)
+            AS TOTAL_ANOMALY_EVENTS,
+
+        SUM(ANOMALOUS_HOURS)
+            AS TOTAL_ANOMALOUS_HOURS,
+
+        SUM(MULTI_SIGNAL_HOURS)
+            AS TOTAL_MULTI_SIGNAL_HOURS,
+
+        MAX(MAX_DURATION_HOURS)
+            AS LONGEST_EVENT_HOURS,
+
+        SUM(
+            IFF(
+                EVENT_PRIORITY = 'P1_EXTREME_EVENT',
+                ANOMALY_EVENTS,
+                0
+            )
+        ) AS P1_EVENTS,
+
+        SUM(
+            IFF(
+                EVENT_PRIORITY = 'P2_SIGNIFICANT_EVENT',
+                ANOMALY_EVENTS,
+                0
+            )
+        ) AS P2_EVENTS,
+
+        SUM(
+            IFF(
+                EVENT_PRIORITY = 'P1_EXTREME_EVENT',
+                ANOMALOUS_HOURS,
+                0
+            )
+        ) AS P1_EVENT_HOURS,
+
+        SUM(
+            IFF(
+                EVENT_PRIORITY = 'P2_SIGNIFICANT_EVENT',
+                ANOMALOUS_HOURS,
+                0
+            )
+        ) AS P2_EVENT_HOURS,
+
+        SUM(
+            IFF(
+                DURATION_CLASSIFICATION =
+                    'PROLONGED_EVENT',
+                ANOMALY_EVENTS,
+                0
+            )
+        ) AS PROLONGED_EVENTS,
+
+        MIN(GLOBAL_EVENT_COUNT)
+            AS MIN_REPORTED_EVENT_COUNT,
+
+        MAX(GLOBAL_EVENT_COUNT)
+            AS MAX_REPORTED_EVENT_COUNT,
+
+        MIN(INDEPENDENT_EVENT_COUNT)
+            AS MIN_INDEPENDENT_EVENT_COUNT,
+
+        MAX(INDEPENDENT_EVENT_COUNT)
+            AS MAX_INDEPENDENT_EVENT_COUNT,
+
+        MAX(INVALID_EVENTS)
+            AS INVALID_EVENTS,
+
+        SUM(
+
+            CASE
+
+                WHEN ANOMALY_EVENTS <= 0
+                    THEN 1
+
+                WHEN ANOMALOUS_HOURS < ANOMALY_EVENTS
+                    THEN 1
+
+                WHEN MULTI_SIGNAL_HOURS > ANOMALOUS_HOURS
+                    THEN 1
+
+                WHEN EVENT_PRIORITY NOT IN (
+                    'P1_EXTREME_EVENT',
+                    'P2_SIGNIFICANT_EVENT'
+                )
+
+                    THEN 1
+
+                WHEN DURATION_CLASSIFICATION =
+                    'ISOLATED_EVENT'
+
+                    AND (
+                        MAX_DURATION_HOURS <> 1
+                        OR ANOMALOUS_HOURS <> ANOMALY_EVENTS
+                    )
+
+                    THEN 1
+
+                WHEN DURATION_CLASSIFICATION =
+                    'SHORT_DURATION_EVENT'
+
+                    AND (
+                        MAX_DURATION_HOURS NOT BETWEEN 2 AND 5
+
+                        OR ANOMALOUS_HOURS <
+                            ANOMALY_EVENTS * 2
+
+                        OR ANOMALOUS_HOURS >
+                            ANOMALY_EVENTS * 5
+                    )
+
+                    THEN 1
+
+                WHEN DURATION_CLASSIFICATION =
+                    'SUSTAINED_EVENT'
+
+                    AND (
+                        MAX_DURATION_HOURS NOT BETWEEN 6 AND 23
+
+                        OR ANOMALOUS_HOURS <
+                            ANOMALY_EVENTS * 6
+
+                        OR ANOMALOUS_HOURS >
+                            ANOMALY_EVENTS * 23
+                    )
+
+                    THEN 1
+
+                WHEN DURATION_CLASSIFICATION =
+                    'PROLONGED_EVENT'
+
+                    AND (
+                        MAX_DURATION_HOURS < 24
+
+                        OR ANOMALOUS_HOURS <
+                            ANOMALY_EVENTS * 24
+                    )
+
+                    THEN 1
+
+                ELSE 0
+
+            END
+
+        ) AS INVALID_DURATION_SUMMARIES
+
+    FROM EVENT_RESULTS
+
+)
+
+SELECT
+
+    CASE
+        WHEN S.SOURCE_RECORDS = 1067976
+
+            AND S.UNIQUE_SOURCE_RECORDS = 1067976
+
+            AND S.SOURCE_AUTHORITIES = 62
+
+            AND S.POSITIVE_DEMAND_HOURS = 928250
+
+            AND S.EXCLUDED_DEMAND_HOURS = 139726
+
+            AND V.SUMMARY_ROWS = 8
+
+            AND V.UNIQUE_SUMMARY_ROWS = 8
+
+            AND V.FAILED_RECONCILIATIONS = 0
+
+            AND V.TOTAL_ANOMALOUS_HOURS = 163011
+
+            AND V.P1_EVENTS = 5858
+
+            AND V.P1_EVENT_HOURS = 91036
+
+            AND V.P2_EVENT_HOURS = 71975
+
+            AND V.TOTAL_ANOMALY_EVENTS =
+                V.MIN_REPORTED_EVENT_COUNT
+
+            AND V.TOTAL_ANOMALY_EVENTS =
+                V.MAX_REPORTED_EVENT_COUNT
+
+            AND V.TOTAL_ANOMALY_EVENTS =
+                V.MIN_INDEPENDENT_EVENT_COUNT
+
+            AND V.TOTAL_ANOMALY_EVENTS =
+                V.MAX_INDEPENDENT_EVENT_COUNT
+
+            AND V.TOTAL_ANOMALY_EVENTS =
+                V.P1_EVENTS + V.P2_EVENTS
+
+            AND V.TOTAL_MULTI_SIGNAL_HOURS > 0
+
+            AND V.TOTAL_MULTI_SIGNAL_HOURS <= 9778
+
+            AND V.INVALID_EVENTS = 0
+
+            AND V.INVALID_DURATION_SUMMARIES = 0
+
+        THEN 'PASSED'
+
+        ELSE 'FAILED'
+
+    END AS FINAL_STATUS,
+
+    S.SOURCE_RECORDS,
+
+    V.TOTAL_ANOMALOUS_HOURS,
+
+    V.TOTAL_ANOMALY_EVENTS,
+
+    V.TOTAL_MULTI_SIGNAL_HOURS,
+
+    V.LONGEST_EVENT_HOURS,
+
+    V.P1_EVENTS,
+
+    V.P2_EVENTS,
+
+    V.PROLONGED_EVENTS,
+
+    S.SOURCE_AUTHORITIES,
+
+    ROUND(
+        V.TOTAL_ANOMALOUS_HOURS * 100.0 /
+        NULLIF(S.SOURCE_RECORDS, 0),
+        4
+    ) AS ANOMALOUS_HOUR_PCT,
+
+    ROUND(
+        V.TOTAL_ANOMALOUS_HOURS * 1.0 /
+        NULLIF(V.TOTAL_ANOMALY_EVENTS, 0),
+        4
+    ) AS AVG_EVENT_DURATION_HOURS,
+
+    V.INVALID_EVENTS,
+
+    V.INVALID_DURATION_SUMMARIES,
+
+    V.FAILED_RECONCILIATIONS
+
+FROM SOURCE_VALIDATION S
+
+CROSS JOIN EVENT_VALIDATION V;

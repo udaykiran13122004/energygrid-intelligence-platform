@@ -1,0 +1,109 @@
+version: 2
+
+models:
+  - name: int_demand_temporal_baseline
+
+    description: >
+      Materialized historical demand baseline containing
+      statistical distribution features for each balancing
+      authority and UTC hour. Uses positive demand observations
+      from the previous twelve matching weekly hours.
+      Requires at least eight historical observations and
+      positive interquartile dispersion for anomaly scoring.
+      Excludes the current observation and future timestamps.
+
+    columns:
+
+      - name: BALANCING_AUTHORITY_KEY
+        description: Balancing authority surrogate key.
+        data_tests:
+          - not_null
+
+      - name: HOUR_KEY
+        description: UTC observation hour surrogate key.
+        data_tests:
+          - not_null
+
+      - name: HOUR_ENDING_UTC
+        description: Target UTC hour ending.
+        data_tests:
+          - not_null
+
+      - name: DEMAND_MW
+        description: Observed demand at the target hour.
+
+      - name: BASELINE_LOOKBACK_WEEKS
+        description: Maximum number of preceding matching weekly hours.
+        data_tests:
+          - not_null
+
+      - name: MINIMUM_HISTORY_OBSERVATIONS
+        description: Minimum history observations required for scoring.
+        data_tests:
+          - not_null
+
+      - name: HISTORY_OBSERVATIONS
+        description: Number of valid positive historical demand observations.
+        data_tests:
+          - not_null
+
+      - name: EARLIEST_HISTORY_HOUR_UTC
+        description: Earliest historical timestamp used in the baseline.
+
+      - name: LATEST_HISTORY_HOUR_UTC
+        description: Most recent historical timestamp used in the baseline.
+
+      - name: BASELINE_MEAN_MW
+        description: Arithmetic mean of valid historical demand.
+
+      - name: BASELINE_STDDEV_MW
+        description: Sample standard deviation of valid historical demand.
+
+      - name: BASELINE_MIN_MW
+        description: Minimum valid historical demand.
+
+      - name: BASELINE_MAX_MW
+        description: Maximum valid historical demand.
+
+      - name: BASELINE_Q1_MW
+        description: Twenty-fifth percentile of historical demand.
+
+      - name: BASELINE_MEDIAN_MW
+        description: Fiftieth percentile of historical demand.
+
+      - name: BASELINE_Q3_MW
+        description: Seventy-fifth percentile of historical demand.
+
+      - name: BASELINE_IQR_MW
+        description: Difference between the third and first quartiles.
+
+      - name: BASELINE_STATUS
+        description: Historical sample and dispersion eligibility status.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - INSUFFICIENT_HISTORY
+                  - ZERO_DISPERSION
+                  - BASELINE_AVAILABLE
+
+      - name: IS_BASELINE_AVAILABLE
+        description: True when historical baseline requirements are satisfied.
+        data_tests:
+          - not_null
+
+      - name: IS_STATISTICAL_ANOMALY_ELIGIBLE
+        description: True when the baseline is available and current demand is positive.
+        data_tests:
+          - not_null
+
+      - name: SOURCE_TRANSFER_RUN_ID
+        description: Validated source warehouse transfer identifier.
+        data_tests:
+          - not_null
+
+      - name: BASELINE_RULE_VERSION
+        description: Version of the historical baseline methodology.
+        data_tests:
+          - not_null

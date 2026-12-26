@@ -1,0 +1,170 @@
+{{ config(
+    materialized='view',
+    tags=['milestone_10', 'demand_analytics']
+) }}
+
+WITH daily AS (
+
+    SELECT *
+    FROM {{ ref('mart_daily_demand_intelligence') }}
+
+),
+
+peak_context AS (
+
+    SELECT
+        *,
+
+        MAX(PEAK_DEMAND_MW) OVER (
+            PARTITION BY
+                BALANCING_AUTHORITY_KEY,
+                GRID_MONTH_UTC,
+                SOURCE_TRANSFER_RUN_ID,
+                ANALYTICAL_RULE_VERSION,
+                DEMAND_MART_VERSION
+        ) AS MONTHLY_PEAK_MW
+
+    FROM daily
+
+),
+
+monthly AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        BALANCING_AUTHORITY,
+        SOURCE_REGION,
+        GRID_MONTH_UTC,
+        SOURCE_TRANSFER_RUN_ID,
+        ANALYTICAL_RULE_VERSION,
+        DEMAND_MART_VERSION,
+
+        COUNT(*) AS OBSERVED_DAYS,
+
+        SUM(IFF(IS_COMPLETE_DEMAND_DAY, 1, 0))
+            AS COMPLETE_DEMAND_DAYS,
+
+        SUM(OBSERVED_HOURS) AS OBSERVED_HOURS,
+
+        SUM(DISTINCT_OBSERVED_HOURS)
+            AS DISTINCT_OBSERVED_HOURS,
+
+        SUM(VALID_DEMAND_HOURS)
+            AS VALID_DEMAND_HOURS,
+
+        SUM(MISSING_DEMAND_HOURS)
+            AS MISSING_DEMAND_HOURS,
+
+        SUM(ZERO_DEMAND_HOURS)
+            AS ZERO_DEMAND_HOURS,
+
+        SUM(NEGATIVE_DEMAND_HOURS)
+            AS NEGATIVE_DEMAND_HOURS,
+
+        SUM(OBSERVED_POSITIVE_DEMAND_MWH)
+            AS OBSERVED_POSITIVE_DEMAND_MWH,
+
+        MIN(MIN_DEMAND_MW) AS MIN_DEMAND_MW,
+
+        MAX(MONTHLY_PEAK_MW) AS PEAK_DEMAND_MW,
+
+        MIN(
+            IFF(
+                PEAK_DEMAND_MW = MONTHLY_PEAK_MW,
+                PEAK_HOUR_START_UTC,
+                NULL
+            )
+        ) AS PEAK_HOUR_START_UTC
+
+    FROM peak_context
+
+    GROUP BY ALL
+
+),
+
+coverage AS (
+
+    SELECT
+        *,
+
+        DATEDIFF(
+            DAY,
+            GRID_MONTH_UTC,
+            DATEADD(MONTH, 1, GRID_MONTH_UTC)
+        ) AS EXPECTED_DAYS,
+
+        DATEDIFF(
+            DAY,
+            GRID_MONTH_UTC,
+            DATEADD(MONTH, 1, GRID_MONTH_UTC)
+        ) * 24 AS EXPECTED_HOURS
+
+    FROM monthly
+
+)
+
+SELECT
+
+    SHA2(
+        CONCAT_WS(
+            '|',
+            BALANCING_AUTHORITY_KEY,
+            TO_VARCHAR(GRID_MONTH_UTC, 'YYYY-MM-DD'),
+            SOURCE_TRANSFER_RUN_ID,
+            ANALYTICAL_RULE_VERSION,
+            DEMAND_MART_VERSION
+        ),
+        256
+    ) AS MONTHLY_DEMAND_KEY,
+
+    *,
+
+    100.0 * VALID_DEMAND_HOURS
+        / NULLIF(EXPECTED_HOURS, 0)
+        AS VALID_DEMAND_COVERAGE_PCT,
+
+    OBSERVED_POSITIVE_DEMAND_MWH
+        / NULLIF(VALID_DEMAND_HOURS, 0)
+        AS MEAN_DEMAND_MW,
+
+    COALESCE(
+        OBSERVED_HOURS = EXPECTED_HOURS
+        AND DISTINCT_OBSERVED_HOURS = EXPECTED_HOURS
+        AND OBSERVED_DAYS = EXPECTED_DAYS
+        AND VALID_DEMAND_HOURS >= 0.95 * EXPECTED_HOURS,
+        FALSE
+    ) AS IS_MONTHLY_ANALYSIS_ELIGIBLE,
+
+    CASE
+
+        WHEN OBSERVED_HOURS = EXPECTED_HOURS
+
+            AND DISTINCT_OBSERVED_HOURS = EXPECTED_HOURS
+
+            AND OBSERVED_DAYS = EXPECTED_DAYS
+
+            AND VALID_DEMAND_HOURS = EXPECTED_HOURS
+
+            THEN OBSERVED_POSITIVE_DEMAND_MWH
+
+        ELSE NULL
+
+    END AS COMPLETE_MONTHLY_DEMAND_MWH,
+
+    CASE
+
+        WHEN OBSERVED_HOURS <> DISTINCT_OBSERVED_HOURS
+            THEN 'DUPLICATE_HOURLY_RECORDS'
+
+        WHEN OBSERVED_HOURS <> EXPECTED_HOURS
+            OR OBSERVED_DAYS <> EXPECTED_DAYS
+            THEN 'INCOMPLETE_TEMPORAL_COVERAGE'
+
+        WHEN VALID_DEMAND_HOURS < 0.95 * EXPECTED_HOURS
+            THEN 'INSUFFICIENT_VALID_DEMAND'
+
+        ELSE 'MONTHLY_ANALYSIS_ELIGIBLE'
+
+    END AS MONTHLY_COVERAGE_STATUS
+
+FROM coverage

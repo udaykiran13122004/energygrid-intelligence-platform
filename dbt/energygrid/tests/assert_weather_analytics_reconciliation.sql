@@ -1,0 +1,110 @@
+WITH source_counts AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        WEATHER_STATION_KEY,
+        SOURCE_TRANSFER_RUN_ID,
+        ANALYTICAL_RULE_VERSION,
+        WEATHER_FEATURE_VERSION,
+
+        COUNT(*) AS SOURCE_RECORDS,
+
+        SUM(IFF(IS_WEATHER_DEMAND_ELIGIBLE, 1, 0))
+            AS SOURCE_ELIGIBLE_RECORDS
+
+    FROM {{ ref('int_weather_demand_features') }}
+
+    GROUP BY ALL
+
+),
+
+band_counts AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        WEATHER_STATION_KEY,
+        SOURCE_TRANSFER_RUN_ID,
+        ANALYTICAL_RULE_VERSION,
+        WEATHER_FEATURE_VERSION,
+
+        SUM(OBSERVATION_PAIRS) AS BAND_RECORDS
+
+    FROM {{ ref('mart_weather_temperature_bands') }}
+
+    GROUP BY ALL
+
+),
+
+association AS (
+
+    SELECT *
+    FROM {{ ref('mart_weather_demand_association') }}
+
+),
+
+reconciliation AS (
+
+    SELECT
+        s.SOURCE_RECORDS,
+        s.SOURCE_ELIGIBLE_RECORDS,
+
+        a.WEATHER_RECORDS,
+        a.ELIGIBLE_RECORDS,
+        a.EXCLUDED_RECORDS,
+        a.HEATING_HOURS,
+        a.COOLING_HOURS,
+        a.NEUTRAL_HOURS,
+        a.RAW_CORRELATION,
+        a.WITHIN_HOUR_CORRELATION,
+        a.RAW_R_SQUARED,
+
+        COALESCE(b.BAND_RECORDS, 0) AS BAND_RECORDS
+
+    FROM source_counts s
+
+    FULL OUTER JOIN association a
+        USING (
+            BALANCING_AUTHORITY_KEY,
+            WEATHER_STATION_KEY,
+            SOURCE_TRANSFER_RUN_ID,
+            ANALYTICAL_RULE_VERSION,
+            WEATHER_FEATURE_VERSION
+        )
+
+    FULL OUTER JOIN band_counts b
+        USING (
+            BALANCING_AUTHORITY_KEY,
+            WEATHER_STATION_KEY,
+            SOURCE_TRANSFER_RUN_ID,
+            ANALYTICAL_RULE_VERSION,
+            WEATHER_FEATURE_VERSION
+        )
+
+)
+
+SELECT *
+
+FROM reconciliation
+
+WHERE SOURCE_RECORDS IS NULL
+
+    OR WEATHER_RECORDS IS NULL
+
+    OR SOURCE_RECORDS <> WEATHER_RECORDS
+
+    OR SOURCE_ELIGIBLE_RECORDS <> ELIGIBLE_RECORDS
+
+    OR ELIGIBLE_RECORDS + EXCLUDED_RECORDS
+        <> WEATHER_RECORDS
+
+    OR ELIGIBLE_RECORDS <> BAND_RECORDS
+
+    OR HEATING_HOURS + COOLING_HOURS + NEUTRAL_HOURS
+        <> ELIGIBLE_RECORDS
+
+    OR ABS(RAW_CORRELATION) > 1.00000001
+
+    OR ABS(WITHIN_HOUR_CORRELATION) > 1.00000001
+
+    OR ABS(RAW_R_SQUARED - POWER(RAW_CORRELATION, 2))
+        > 0.00000001

@@ -1,0 +1,265 @@
+{{ config(
+    materialized='view',
+    tags=['milestone_10', 'analytical_context']
+) }}
+
+WITH hourly_source AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        BALANCING_AUTHORITY,
+        SOURCE_REGION,
+        HOUR_KEY,
+        HOUR_START_UTC,
+        HOUR_ENDING_UTC,
+
+        DEMAND_MW,
+        DEMAND_FORECAST_MW,
+        REGIONAL_NET_GENERATION_MW,
+        TOTAL_INTERCHANGE_MW,
+        REPORTED_FUEL_GENERATION_MW,
+
+        WEATHER_STATION_KEY,
+        WEATHER_PROXY_STATION,
+
+        TRANSFER_RUN_ID AS SOURCE_TRANSFER_RUN_ID
+
+    FROM {{ ref('fct_hourly_analytics') }}
+
+),
+
+temporal_context AS (
+
+    SELECT
+        *,
+
+        ROW_NUMBER() OVER (
+
+            PARTITION BY BALANCING_AUTHORITY_KEY
+
+            ORDER BY HOUR_ENDING_UTC
+
+        ) AS HOUR_SEQUENCE,
+
+        LAG(HOUR_ENDING_UTC) OVER (
+
+            PARTITION BY BALANCING_AUTHORITY_KEY
+
+            ORDER BY HOUR_ENDING_UTC
+
+        ) AS PREVIOUS_HOUR_ENDING_UTC,
+
+        LAG(DEMAND_MW) OVER (
+
+            PARTITION BY BALANCING_AUTHORITY_KEY
+
+            ORDER BY HOUR_ENDING_UTC
+
+        ) AS PREVIOUS_DEMAND_MW
+
+    FROM hourly_source
+
+),
+
+weather_context AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+        WEATHER_STATION_KEY,
+
+        STATION,
+        MAPPING_TYPE,
+        AVG_TEMPERATURE_C,
+        AVG_RELATIVE_HUMIDITY_PCT,
+        AVG_WIND_SPEED_MPS,
+        OBSERVATION_COUNT
+
+    FROM {{ ref('fct_weather_hourly') }}
+
+)
+
+SELECT
+
+    h.BALANCING_AUTHORITY_KEY,
+    h.BALANCING_AUTHORITY,
+    h.SOURCE_REGION,
+
+    h.HOUR_KEY,
+    h.HOUR_START_UTC,
+    h.HOUR_ENDING_UTC,
+
+    h.HOUR_START_UTC::DATE AS GRID_DATE_UTC,
+
+    DATE_PART(
+        HOUR,
+        h.HOUR_START_UTC
+    ) AS HOUR_OF_DAY_UTC,
+
+    DATE_PART(
+        DAYOFWEEKISO,
+        h.HOUR_START_UTC
+    ) AS DAY_OF_WEEK_ISO,
+
+    DATE_TRUNC(
+        MONTH,
+        h.HOUR_START_UTC
+    )::DATE AS GRID_MONTH_UTC,
+
+    h.DEMAND_MW,
+    h.DEMAND_FORECAST_MW,
+    h.REGIONAL_NET_GENERATION_MW,
+    h.TOTAL_INTERCHANGE_MW,
+    h.REPORTED_FUEL_GENERATION_MW,
+
+    h.HOUR_SEQUENCE,
+    h.PREVIOUS_HOUR_ENDING_UTC,
+    h.PREVIOUS_DEMAND_MW,
+
+    CASE
+        WHEN h.DEMAND_MW IS NULL
+            THEN 'MISSING_DEMAND'
+
+        WHEN h.DEMAND_MW = 0
+            THEN 'ZERO_DEMAND'
+
+        WHEN h.DEMAND_MW < 0
+            THEN 'NEGATIVE_DEMAND'
+
+        ELSE 'POSITIVE_DEMAND'
+
+    END AS DEMAND_QUALITY_STATUS,
+
+    CASE
+        WHEN h.DEMAND_FORECAST_MW IS NULL
+            THEN 'MISSING_FORECAST'
+
+        WHEN h.DEMAND_FORECAST_MW < 0
+            THEN 'NEGATIVE_FORECAST'
+
+        WHEN h.DEMAND_FORECAST_MW = 0
+            THEN 'ZERO_FORECAST'
+
+        ELSE 'POSITIVE_FORECAST'
+
+    END AS FORECAST_QUALITY_STATUS,
+
+    CASE
+        WHEN h.HOUR_SEQUENCE = 1
+            THEN 'FIRST_OBSERVED_HOUR'
+
+        WHEN h.PREVIOUS_HOUR_ENDING_UTC =
+            DATEADD(
+                HOUR,
+                -1,
+                h.HOUR_ENDING_UTC
+            )
+
+            THEN 'CONTIGUOUS_HOUR'
+
+        ELSE 'UNEXPECTED_TEMPORAL_GAP'
+
+    END AS TEMPORAL_CONTEXT_STATUS,
+
+    h.WEATHER_STATION_KEY,
+    h.WEATHER_PROXY_STATION,
+
+    w.STATION AS MATCHED_WEATHER_STATION,
+    w.MAPPING_TYPE AS WEATHER_MAPPING_TYPE,
+
+    w.AVG_TEMPERATURE_C,
+    w.AVG_RELATIVE_HUMIDITY_PCT,
+    w.AVG_WIND_SPEED_MPS,
+
+    w.OBSERVATION_COUNT
+        AS WEATHER_OBSERVATION_COUNT,
+
+    CASE
+        WHEN w.HOUR_KEY IS NULL
+            THEN 'WEATHER_UNAVAILABLE'
+
+        WHEN w.AVG_TEMPERATURE_C IS NULL
+            OR h.DEMAND_MW IS NULL
+            OR h.DEMAND_MW <= 0
+
+            THEN 'WEATHER_DEMAND_PAIR_INVALID'
+
+        ELSE 'VALID_WEATHER_DEMAND_PAIR'
+
+    END AS WEATHER_CONTEXT_STATUS,
+
+    COALESCE(
+        h.DEMAND_MW > 0,
+        FALSE
+    ) AS IS_DEMAND_ELIGIBLE,
+
+    COALESCE(
+        h.DEMAND_MW >= 0
+        AND h.DEMAND_FORECAST_MW >= 0,
+        FALSE
+    ) AS IS_ABSOLUTE_FORECAST_ERROR_ELIGIBLE,
+
+    COALESCE(
+        h.DEMAND_MW > 0
+        AND h.DEMAND_FORECAST_MW >= 0,
+        FALSE
+    ) AS IS_PERCENTAGE_FORECAST_ERROR_ELIGIBLE,
+
+    COALESCE(
+
+        h.DEMAND_MW > 0
+
+        AND h.PREVIOUS_DEMAND_MW > 0
+
+        AND h.PREVIOUS_HOUR_ENDING_UTC =
+            DATEADD(
+                HOUR,
+                -1,
+                h.HOUR_ENDING_UTC
+            ),
+
+        FALSE
+
+    ) AS IS_RAMP_ELIGIBLE,
+
+    COALESCE(
+
+        h.DEMAND_MW > 0
+
+        AND h.REGIONAL_NET_GENERATION_MW
+            IS NOT NULL
+
+        AND h.TOTAL_INTERCHANGE_MW
+            IS NOT NULL,
+
+        FALSE
+
+    ) AS IS_GRID_BALANCE_ELIGIBLE,
+
+    COALESCE(
+
+        w.HOUR_KEY IS NOT NULL
+
+        AND w.AVG_TEMPERATURE_C IS NOT NULL
+
+        AND h.DEMAND_MW > 0,
+
+        FALSE
+
+    ) AS IS_WEATHER_DEMAND_ELIGIBLE,
+
+    h.SOURCE_TRANSFER_RUN_ID,
+
+    '1.0.0' AS ANALYTICAL_RULE_VERSION
+
+FROM temporal_context h
+
+LEFT JOIN weather_context w
+
+    ON h.BALANCING_AUTHORITY_KEY =
+        w.BALANCING_AUTHORITY_KEY
+
+    AND h.HOUR_KEY = w.HOUR_KEY
+
+    AND h.WEATHER_STATION_KEY =
+        w.WEATHER_STATION_KEY

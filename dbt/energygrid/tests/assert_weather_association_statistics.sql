@@ -1,0 +1,136 @@
+WITH eligible AS (
+
+    SELECT *
+    FROM {{ ref('int_weather_demand_features') }}
+
+    WHERE IS_WEATHER_DEMAND_ELIGIBLE
+
+),
+
+hourly_means AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        WEATHER_STATION_KEY,
+        SOURCE_TRANSFER_RUN_ID,
+        ANALYTICAL_RULE_VERSION,
+        WEATHER_FEATURE_VERSION,
+        HOUR_OF_DAY_UTC,
+
+        AVG(AVG_TEMPERATURE_C) AS HOURLY_MEAN_TEMPERATURE,
+
+        AVG(DEMAND_MW) AS HOURLY_MEAN_DEMAND
+
+    FROM eligible
+
+    GROUP BY ALL
+
+),
+
+centered AS (
+
+    SELECT
+        e.*,
+
+        e.AVG_TEMPERATURE_C - h.HOURLY_MEAN_TEMPERATURE
+            AS TEMPERATURE_RESIDUAL,
+
+        e.DEMAND_MW - h.HOURLY_MEAN_DEMAND
+            AS DEMAND_RESIDUAL
+
+    FROM eligible e
+
+    INNER JOIN hourly_means h
+
+        USING (
+            BALANCING_AUTHORITY_KEY,
+            WEATHER_STATION_KEY,
+            SOURCE_TRANSFER_RUN_ID,
+            ANALYTICAL_RULE_VERSION,
+            WEATHER_FEATURE_VERSION,
+            HOUR_OF_DAY_UTC
+        )
+
+),
+
+expected AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        WEATHER_STATION_KEY,
+        SOURCE_TRANSFER_RUN_ID,
+        ANALYTICAL_RULE_VERSION,
+        WEATHER_FEATURE_VERSION,
+
+        COUNT(*) AS EXPECTED_PAIRS,
+
+        COVAR_POP(AVG_TEMPERATURE_C, DEMAND_MW)
+            / NULLIF(
+                STDDEV_POP(AVG_TEMPERATURE_C)
+                * STDDEV_POP(DEMAND_MW),
+                0
+            ) AS EXPECTED_RAW_CORRELATION,
+
+        COVAR_POP(TEMPERATURE_RESIDUAL, DEMAND_RESIDUAL)
+            / NULLIF(
+                STDDEV_POP(TEMPERATURE_RESIDUAL)
+                * STDDEV_POP(DEMAND_RESIDUAL),
+                0
+            ) AS EXPECTED_WITHIN_HOUR_CORRELATION
+
+    FROM centered
+
+    GROUP BY ALL
+
+),
+
+actual AS (
+
+    SELECT *
+    FROM {{ ref('mart_weather_demand_association') }}
+
+    WHERE ELIGIBLE_RECORDS > 0
+
+)
+
+SELECT
+    e.EXPECTED_PAIRS,
+    a.ELIGIBLE_RECORDS,
+    e.EXPECTED_RAW_CORRELATION,
+    a.RAW_CORRELATION,
+    e.EXPECTED_WITHIN_HOUR_CORRELATION,
+    a.WITHIN_HOUR_CORRELATION
+
+FROM expected e
+
+FULL OUTER JOIN actual a
+
+    USING (
+        BALANCING_AUTHORITY_KEY,
+        WEATHER_STATION_KEY,
+        SOURCE_TRANSFER_RUN_ID,
+        ANALYTICAL_RULE_VERSION,
+        WEATHER_FEATURE_VERSION
+    )
+
+WHERE e.EXPECTED_PAIRS IS NULL
+
+    OR a.ELIGIBLE_RECORDS IS NULL
+
+    OR e.EXPECTED_PAIRS <> a.ELIGIBLE_RECORDS
+
+    OR (e.EXPECTED_RAW_CORRELATION IS NULL)
+        <> (a.RAW_CORRELATION IS NULL)
+
+    OR ABS(
+        e.EXPECTED_RAW_CORRELATION
+        - a.RAW_CORRELATION
+    ) > 0.00000001
+
+    OR (e.EXPECTED_WITHIN_HOUR_CORRELATION IS NULL)
+        <> (a.WITHIN_HOUR_CORRELATION IS NULL)
+
+    OR ABS(
+        e.EXPECTED_WITHIN_HOUR_CORRELATION
+        - a.WITHIN_HOUR_CORRELATION
+    ) > 0.00000001
