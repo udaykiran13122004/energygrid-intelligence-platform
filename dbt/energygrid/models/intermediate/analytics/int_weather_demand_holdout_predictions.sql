@@ -1,0 +1,208 @@
+{{ config(
+    materialized='view',
+    tags=['milestone_10', 'weather_model_evaluation']
+) }}
+
+WITH eligible AS (
+
+    SELECT *
+    FROM {{ ref('int_weather_demand_features') }}
+
+    WHERE IS_WEATHER_DEMAND_ELIGIBLE
+
+        AND HOUR_START_UTC >= '2024-07-01'::TIMESTAMP_NTZ
+
+        AND HOUR_START_UTC < '2024-08-01'::TIMESTAMP_NTZ
+
+),
+
+training AS (
+
+    SELECT *
+    FROM eligible
+    WHERE HOUR_START_UTC < '2024-07-22'::TIMESTAMP_NTZ
+
+),
+
+testing AS (
+
+    SELECT *
+    FROM eligible
+    WHERE HOUR_START_UTC >= '2024-07-22'::TIMESTAMP_NTZ
+
+),
+
+hourly_training_baseline AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        WEATHER_STATION_KEY,
+        SOURCE_TRANSFER_RUN_ID,
+        ANALYTICAL_RULE_VERSION,
+        WEATHER_FEATURE_VERSION,
+        HOUR_OF_DAY_UTC,
+
+        COUNT(*) AS HOURLY_TRAINING_RECORDS,
+
+        AVG(DEMAND_MW) AS BASELINE_DEMAND_MW,
+
+        AVG(COOLING_DEGREE_HOURS)
+            AS BASELINE_COOLING_DEGREE_HOURS
+
+    FROM training
+
+    GROUP BY ALL
+
+),
+
+training_residuals AS (
+
+    SELECT
+        t.*,
+
+        t.DEMAND_MW - b.BASELINE_DEMAND_MW
+            AS CENTERED_DEMAND,
+
+        t.COOLING_DEGREE_HOURS
+            - b.BASELINE_COOLING_DEGREE_HOURS
+            AS CENTERED_COOLING
+
+    FROM training t
+
+    INNER JOIN hourly_training_baseline b
+        USING (
+            BALANCING_AUTHORITY_KEY,
+            WEATHER_STATION_KEY,
+            SOURCE_TRANSFER_RUN_ID,
+            ANALYTICAL_RULE_VERSION,
+            WEATHER_FEATURE_VERSION,
+            HOUR_OF_DAY_UTC
+        )
+
+),
+
+trained_model AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        WEATHER_STATION_KEY,
+        SOURCE_TRANSFER_RUN_ID,
+        ANALYTICAL_RULE_VERSION,
+        WEATHER_FEATURE_VERSION,
+
+        COUNT(*) AS TRAINING_RECORDS,
+
+        MIN(HOUR_START_UTC) AS TRAINING_PERIOD_START_UTC,
+
+        MAX(HOUR_ENDING_UTC) AS TRAINING_PERIOD_END_UTC,
+
+        SUM(CENTERED_COOLING * CENTERED_DEMAND)
+            / NULLIF(
+                SUM(POWER(CENTERED_COOLING, 2)),
+                0
+            ) AS COOLING_SENSITIVITY_MW_PER_C
+
+    FROM training_residuals
+
+    GROUP BY ALL
+
+),
+
+predictions AS (
+
+    SELECT
+        t.WEATHER_FEATURE_KEY AS HOLDOUT_PREDICTION_KEY,
+
+        t.BALANCING_AUTHORITY_KEY,
+        t.BALANCING_AUTHORITY,
+        t.WEATHER_STATION_KEY,
+        t.STATION,
+
+        t.HOUR_KEY,
+        t.HOUR_START_UTC,
+        t.HOUR_ENDING_UTC,
+        t.HOUR_OF_DAY_UTC,
+
+        t.DEMAND_MW AS ACTUAL_DEMAND_MW,
+
+        t.AVG_TEMPERATURE_C,
+        t.COOLING_DEGREE_HOURS,
+
+        t.SOURCE_TRANSFER_RUN_ID,
+        t.ANALYTICAL_RULE_VERSION,
+        t.WEATHER_FEATURE_VERSION,
+
+        m.TRAINING_RECORDS,
+        m.TRAINING_PERIOD_START_UTC,
+        m.TRAINING_PERIOD_END_UTC,
+
+        b.HOURLY_TRAINING_RECORDS,
+        b.BASELINE_COOLING_DEGREE_HOURS,
+
+        m.COOLING_SENSITIVITY_MW_PER_C,
+
+        b.BASELINE_DEMAND_MW
+            AS BASELINE_PREDICTION_MW,
+
+        b.BASELINE_DEMAND_MW
+            + m.COOLING_SENSITIVITY_MW_PER_C
+            * (
+                t.COOLING_DEGREE_HOURS
+                - b.BASELINE_COOLING_DEGREE_HOURS
+            ) AS WEATHER_PREDICTION_MW,
+
+        '2024-07-22'::TIMESTAMP_NTZ
+            AS HOLDOUT_CUTOFF_UTC
+
+    FROM testing t
+
+    LEFT JOIN hourly_training_baseline b
+        USING (
+            BALANCING_AUTHORITY_KEY,
+            WEATHER_STATION_KEY,
+            SOURCE_TRANSFER_RUN_ID,
+            ANALYTICAL_RULE_VERSION,
+            WEATHER_FEATURE_VERSION,
+            HOUR_OF_DAY_UTC
+        )
+
+    LEFT JOIN trained_model m
+        USING (
+            BALANCING_AUTHORITY_KEY,
+            WEATHER_STATION_KEY,
+            SOURCE_TRANSFER_RUN_ID,
+            ANALYTICAL_RULE_VERSION,
+            WEATHER_FEATURE_VERSION
+        )
+
+)
+
+SELECT
+    *,
+
+    ACTUAL_DEMAND_MW - BASELINE_PREDICTION_MW
+        AS BASELINE_ERROR_MW,
+
+    ACTUAL_DEMAND_MW - WEATHER_PREDICTION_MW
+        AS WEATHER_ERROR_MW,
+
+    COALESCE(
+        BASELINE_PREDICTION_MW IS NOT NULL
+        AND WEATHER_PREDICTION_MW IS NOT NULL,
+        FALSE
+    ) AS IS_MODEL_COMPARISON_ELIGIBLE,
+
+    CASE
+        WHEN BASELINE_PREDICTION_MW IS NULL
+            THEN 'BASELINE_UNAVAILABLE'
+
+        WHEN WEATHER_PREDICTION_MW IS NULL
+            THEN 'WEATHER_MODEL_UNAVAILABLE'
+
+        ELSE 'COMPARISON_ELIGIBLE'
+
+    END AS PREDICTION_STATUS,
+
+    '1.0.0' AS WEATHER_MODEL_VERSION
+
+FROM predictions

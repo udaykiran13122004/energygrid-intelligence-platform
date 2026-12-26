@@ -1,0 +1,239 @@
+{{ config(
+    materialized='view',
+    tags=['milestone_10', 'fuel_generation']
+) }}
+
+WITH fuel_source AS (
+
+    SELECT
+
+        BALANCING_AUTHORITY_KEY,
+        BALANCING_AUTHORITY,
+
+        HOUR_KEY,
+        HOUR_START_UTC,
+        HOUR_ENDING_UTC,
+
+        MEASUREMENT_KEY,
+
+        MEASUREMENT_CODE AS SOURCE_MEASUREMENT_CODE,
+
+        VALUE_MW,
+
+        TRANSFER_RUN_ID AS SOURCE_TRANSFER_RUN_ID
+
+    FROM {{ ref('fct_fuel_observations') }}
+
+),
+
+measurement_dimension AS (
+
+    SELECT
+
+        MEASUREMENT_KEY,
+        DATASET,
+        MEASUREMENT_TYPE,
+        MEASUREMENT_CODE,
+        MEASUREMENT_VARIANT,
+        SOURCE_UNITS
+
+    FROM {{ ref('dim_measurement') }}
+
+),
+
+fuel_classification AS (
+
+    SELECT
+
+        COLUMN1 AS MEASUREMENT_CODE,
+
+        COLUMN2 AS GENERATION_CATEGORY,
+
+        COLUMN3 AS FUEL_FAMILY,
+
+        COLUMN4 AS REPORTING_GRANULARITY
+
+    FROM VALUES
+
+        ('COL', 'FOSSIL_FUEL',
+         'COAL', 'STANDARD'),
+
+        ('NG', 'FOSSIL_FUEL',
+         'NATURAL_GAS', 'STANDARD'),
+
+        ('OIL', 'FOSSIL_FUEL',
+         'OIL', 'STANDARD'),
+
+        ('NUC', 'NUCLEAR',
+         'NUCLEAR', 'STANDARD'),
+
+        ('GEO', 'RENEWABLE',
+         'GEOTHERMAL', 'STANDARD'),
+
+        ('SUN_WITHOUT_BAT', 'RENEWABLE',
+         'SOLAR', 'DETAIL'),
+
+        ('WND_WITHOUT_BAT', 'RENEWABLE',
+         'WIND', 'DETAIL'),
+
+        ('WAT_EXCL_PUMP', 'RENEWABLE',
+         'HYDRO', 'DETAIL'),
+
+        ('SUN', 'UNSPECIFIED_GENERATION_BREAKDOWN',
+         'SOLAR', 'GENERAL'),
+
+        ('WND', 'UNSPECIFIED_GENERATION_BREAKDOWN',
+         'WIND', 'GENERAL'),
+
+        ('WAT', 'UNSPECIFIED_GENERATION_BREAKDOWN',
+         'HYDRO', 'GENERAL'),
+
+        ('SUN_WITH_BAT', 'RENEWABLE_STORAGE_HYBRID',
+         'SOLAR', 'DETAIL'),
+
+        ('WND_WITH_BAT', 'RENEWABLE_STORAGE_HYBRID',
+         'WIND', 'DETAIL'),
+
+        ('BAT', 'ENERGY_STORAGE',
+         'BATTERY', 'STANDARD'),
+
+        ('PUMPED_STORAGE', 'ENERGY_STORAGE',
+         'HYDRO', 'DETAIL'),
+
+        ('OTHER_STORAGE', 'ENERGY_STORAGE',
+         'OTHER_STORAGE', 'STANDARD'),
+
+        ('UNKNOWN_STORAGE', 'ENERGY_STORAGE',
+         'UNKNOWN_STORAGE', 'STANDARD'),
+
+        ('OTH', 'OTHER_OR_UNKNOWN',
+         'OTHER', 'STANDARD'),
+
+        ('UNKNOWN', 'OTHER_OR_UNKNOWN',
+         'UNKNOWN', 'STANDARD')
+
+)
+
+SELECT
+
+    f.BALANCING_AUTHORITY_KEY,
+    f.BALANCING_AUTHORITY,
+
+    f.HOUR_KEY,
+    f.HOUR_START_UTC,
+    f.HOUR_ENDING_UTC,
+
+    f.HOUR_START_UTC::DATE
+        AS GRID_DATE_UTC,
+
+    DATE_TRUNC(
+        MONTH,
+        f.HOUR_START_UTC
+    )::DATE AS GRID_MONTH_UTC,
+
+    f.MEASUREMENT_KEY,
+    f.SOURCE_MEASUREMENT_CODE,
+
+    m.DATASET,
+    m.MEASUREMENT_TYPE,
+    m.MEASUREMENT_CODE,
+    m.MEASUREMENT_VARIANT,
+    m.SOURCE_UNITS,
+
+    COALESCE(
+
+        c.GENERATION_CATEGORY,
+
+        'UNMAPPED'
+
+    ) AS GENERATION_CATEGORY,
+
+    COALESCE(
+
+        c.FUEL_FAMILY,
+
+        'UNMAPPED'
+
+    ) AS FUEL_FAMILY,
+
+    COALESCE(
+
+        c.REPORTING_GRANULARITY,
+
+        'UNMAPPED'
+
+    ) AS REPORTING_GRANULARITY,
+
+    f.VALUE_MW AS NET_GENERATION_MW,
+
+    CASE
+
+        WHEN f.VALUE_MW IS NULL
+            THEN 'MISSING_GENERATION'
+
+        WHEN f.VALUE_MW < 0
+            THEN 'NEGATIVE_GENERATION'
+
+        WHEN f.VALUE_MW = 0
+            THEN 'ZERO_GENERATION'
+
+        ELSE 'POSITIVE_GENERATION'
+
+    END AS GENERATION_VALUE_STATUS,
+
+    CASE
+
+        WHEN f.VALUE_MW IS NOT NULL
+
+            THEN GREATEST(f.VALUE_MW, 0)
+
+    END AS POSITIVE_GENERATION_MW,
+
+    CASE
+
+        WHEN f.VALUE_MW IS NOT NULL
+
+            THEN LEAST(f.VALUE_MW, 0)
+
+    END AS NEGATIVE_GENERATION_MW,
+
+    COALESCE(
+
+        c.GENERATION_CATEGORY = 'RENEWABLE',
+
+        FALSE
+
+    ) AS IS_EXPLICIT_RENEWABLE,
+
+    COALESCE(
+
+        c.GENERATION_CATEGORY = 'ENERGY_STORAGE',
+
+        FALSE
+
+    ) AS IS_STORAGE,
+
+    COALESCE(
+
+        c.GENERATION_CATEGORY =
+            'RENEWABLE_STORAGE_HYBRID',
+
+        FALSE
+
+    ) AS IS_RENEWABLE_STORAGE_HYBRID,
+
+    f.SOURCE_TRANSFER_RUN_ID,
+
+    '1.0.0' AS FUEL_CLASSIFICATION_VERSION
+
+FROM fuel_source f
+
+LEFT JOIN measurement_dimension m
+
+    ON f.MEASUREMENT_KEY =
+        m.MEASUREMENT_KEY
+
+LEFT JOIN fuel_classification c
+
+    ON m.MEASUREMENT_CODE =
+        c.MEASUREMENT_CODE

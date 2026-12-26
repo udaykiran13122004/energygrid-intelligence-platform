@@ -1,0 +1,203 @@
+version: 2
+
+models:
+  - name: int_hourly_analytical_context
+
+    description: >
+      Reusable hourly analytical context for the EnergyGrid
+      Intelligence Platform. Integrates temporal features,
+      demand and forecast quality classifications, weather
+      context and analytical eligibility indicators.
+      Preserves one record per balancing authority and UTC
+      observation hour. Weather measurements represent
+      geographic proxies rather than complete regional coverage.
+
+    columns:
+
+      - name: BALANCING_AUTHORITY_KEY
+        description: Surrogate key identifying the balancing authority.
+        data_tests:
+          - not_null
+
+      - name: BALANCING_AUTHORITY
+        description: Source balancing authority identifier.
+        data_tests:
+          - not_null
+
+      - name: SOURCE_REGION
+        description: Region reported by the source.
+
+      - name: HOUR_KEY
+        description: Surrogate key representing the UTC observation hour.
+        data_tests:
+          - not_null
+
+      - name: HOUR_START_UTC
+        description: Beginning of the UTC observation interval.
+        data_tests:
+          - not_null
+
+      - name: HOUR_ENDING_UTC
+        description: End of the UTC observation interval.
+        data_tests:
+          - not_null
+
+      - name: GRID_DATE_UTC
+        description: UTC calendar date derived from the hour start.
+        data_tests:
+          - not_null
+
+      - name: HOUR_OF_DAY_UTC
+        description: UTC hour of day ranging from 0 through 23.
+        data_tests:
+          - not_null
+
+      - name: DAY_OF_WEEK_ISO
+        description: ISO weekday where Monday is 1 and Sunday is 7.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7]
+                quote: false
+
+      - name: GRID_MONTH_UTC
+        description: First calendar date of the UTC observation month.
+
+      - name: DEMAND_MW
+        description: Reported observed electricity demand in megawatts.
+
+      - name: DEMAND_FORECAST_MW
+        description: Reported electricity demand forecast in megawatts.
+
+      - name: REGIONAL_NET_GENERATION_MW
+        description: Reported regional net electricity generation.
+
+      - name: TOTAL_INTERCHANGE_MW
+        description: Reported total interchange using the source sign convention.
+
+      - name: REPORTED_FUEL_GENERATION_MW
+        description: Reported aggregated fuel generation in megawatts.
+
+      - name: HOUR_SEQUENCE
+        description: Sequential observation number within a balancing authority.
+        data_tests:
+          - not_null
+
+      - name: PREVIOUS_HOUR_ENDING_UTC
+        description: Previous observed hour ending within the balancing authority.
+
+      - name: PREVIOUS_DEMAND_MW
+        description: Demand reported for the preceding observed record.
+
+      - name: DEMAND_QUALITY_STATUS
+        description: >
+          Explicit demand classification preserving missing, zero,
+          negative and positive observations.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - MISSING_DEMAND
+                  - ZERO_DEMAND
+                  - NEGATIVE_DEMAND
+                  - POSITIVE_DEMAND
+
+      - name: FORECAST_QUALITY_STATUS
+        description: Explicit classification of forecast data quality.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - MISSING_FORECAST
+                  - NEGATIVE_FORECAST
+                  - ZERO_FORECAST
+                  - POSITIVE_FORECAST
+
+      - name: TEMPORAL_CONTEXT_STATUS
+        description: Identifies first observations, consecutive hours or gaps.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - FIRST_OBSERVED_HOUR
+                  - CONTIGUOUS_HOUR
+                  - UNEXPECTED_TEMPORAL_GAP
+
+      - name: WEATHER_STATION_KEY
+        description: Nullable weather station surrogate key.
+
+      - name: WEATHER_PROXY_STATION
+        description: Weather station nominated as a geographic proxy.
+
+      - name: MATCHED_WEATHER_STATION
+        description: Weather station successfully matched to the hourly record.
+
+      - name: WEATHER_MAPPING_TYPE
+        description: Source weather station mapping classification.
+
+      - name: AVG_TEMPERATURE_C
+        description: Average observed hourly temperature in degrees Celsius.
+
+      - name: AVG_RELATIVE_HUMIDITY_PCT
+        description: Average observed hourly relative humidity percentage.
+
+      - name: AVG_WIND_SPEED_MPS
+        description: Average observed hourly wind speed in meters per second.
+
+      - name: WEATHER_OBSERVATION_COUNT
+        description: Number of observations contributing to the weather hour.
+
+      - name: WEATHER_CONTEXT_STATUS
+        description: Availability and analytical validity of matched weather.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - WEATHER_UNAVAILABLE
+                  - WEATHER_DEMAND_PAIR_INVALID
+                  - VALID_WEATHER_DEMAND_PAIR
+
+      - name: IS_DEMAND_ELIGIBLE
+        description: True when reported demand is strictly positive.
+        data_tests:
+          - not_null
+
+      - name: IS_ABSOLUTE_FORECAST_ERROR_ELIGIBLE
+        description: True when observed and forecast demand are nonnegative.
+        data_tests:
+          - not_null
+
+      - name: IS_PERCENTAGE_FORECAST_ERROR_ELIGIBLE
+        description: True when observed demand is positive and forecast is nonnegative.
+        data_tests:
+          - not_null
+
+      - name: IS_RAMP_ELIGIBLE
+        description: True when consecutive hours contain positive demand.
+        data_tests:
+          - not_null
+
+      - name: IS_GRID_BALANCE_ELIGIBLE
+        description: True when demand is positive and required balance inputs exist.
+        data_tests:
+          - not_null
+
+      - name: IS_WEATHER_DEMAND_ELIGIBLE
+        description: True when a valid weather observation matches positive demand.
+        data_tests:
+          - not_null
+
+      - name: SOURCE_TRANSFER_RUN_ID
+        description: Identifier of the validated source warehouse transfer.
+        data_tests:
+          - not_null
+
+      - name: ANALYTICAL_RULE_VERSION
+        description: Version of the analytical context rule definitions.
+        data_tests:
+          - not_null

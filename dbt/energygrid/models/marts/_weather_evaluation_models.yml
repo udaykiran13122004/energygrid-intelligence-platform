@@ -1,0 +1,49 @@
+version: 2
+
+models:
+  - name: mart_weather_model_evaluation
+    description: >
+      Retrospective chronological holdout comparison of an
+      hour-of-day demand baseline and weather-adjusted demand
+      estimation model. Metrics use identical eligible test pairs.
+
+    columns:
+      - name: WEATHER_EVALUATION_KEY
+        data_tests:
+          - unique
+          - not_null
+
+      - name: BALANCING_AUTHORITY_KEY
+        data_tests:
+          - not_null
+
+      - name: WEATHER_STATION_KEY
+        data_tests:
+          - not_null
+
+      - name: TESTING_RECORDS
+        data_tests:
+          - not_null
+
+      - name: EVALUATED_RECORDS
+        data_tests:
+          - not_null
+
+      - name: HOLDOUT_CUTOFF_UTC
+        data_tests:
+          - not_null
+
+      - name: EVALUATION_TYPE
+        data_tests:
+          - not_null
+
+      - name: HOLDOUT_MODEL_COMPARISON
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - INSUFFICIENT_EVALUATION_DATA
+                  - WEATHER_MODEL_BETTER
+                  - BASELINE_MODEL_BETTER
+                  - EQUAL_PERFORMANCE

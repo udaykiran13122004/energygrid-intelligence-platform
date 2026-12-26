@@ -1,0 +1,106 @@
+version: 2
+
+models:
+  - name: mart_generation_mix
+
+    description: >
+      Business-facing generation mix analytical mart.
+      Supports all-authority and individual balancing authority
+      aggregations across the entire available period and UTC
+      calendar months. Preserves signed net generation separately
+      from positive generation shares.
+      Hourly MW observations are converted to MWh using the
+      one-hour interval assumption. Results describe covered
+      source observations rather than a nationwide census.
+      Consumers must filter analytical scope and time scope
+      before aggregating to avoid counting overlapping rollups.
+
+    columns:
+
+      - name: GENERATION_MIX_KEY
+        description: Deterministic identifier of scope, period, category and transfer.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: ANALYTICAL_SCOPE
+        description: All-authority or authority-specific aggregation.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - ALL_AUTHORITIES
+                  - BALANCING_AUTHORITY
+
+      - name: TIME_SCOPE
+        description: Entire available period or UTC calendar month.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - ALL_TIME
+                  - MONTHLY
+
+      - name: BALANCING_AUTHORITY_KEY
+        description: Nullable authority key for authority-specific aggregation.
+
+      - name: GRID_MONTH_UTC
+        description: Nullable first day of the monthly aggregation period.
+
+      - name: GENERATION_CATEGORY
+        description: Conservative generation category.
+        data_tests:
+          - not_null
+
+      - name: GENERATION_RECORDS
+        description: Number of source fuel observations represented.
+        data_tests:
+          - not_null
+
+      - name: NUMERIC_GENERATION_RECORDS
+        description: Number of observations containing numeric generation values.
+        data_tests:
+          - not_null
+
+      - name: FUEL_CODES
+        description: Distinct fuel measurement codes represented.
+
+      - name: BALANCING_AUTHORITIES
+        description: Number of balancing authorities contributing observations.
+
+      - name: COVERED_AUTHORITY_HOURS
+        description: Distinct balancing-authority hourly observations represented.
+
+      - name: NET_GENERATION_MWH
+        description: Signed generation over one-hour observation intervals.
+
+      - name: POSITIVE_GENERATION_MWH
+        description: Positive generation component over one-hour intervals.
+
+      - name: NEGATIVE_GENERATION_MWH
+        description: Negative generation component retaining its original sign.
+
+      - name: TOTAL_POSITIVE_GENERATION_MWH
+        description: Positive generation denominator within the selected scope.
+        data_tests:
+          - not_null
+
+      - name: GENERATION_MIX_PCT
+        description: Category contribution to positive generation within the selected scope.
+
+      - name: SOURCE_TRANSFER_RUN_ID
+        description: Validated source warehouse transfer identifier.
+        data_tests:
+          - not_null
+
+      - name: FUEL_CLASSIFICATION_VERSION
+        description: Version of the upstream fuel classification rules.
+        data_tests:
+          - not_null
+
+      - name: GENERATION_MIX_RULE_VERSION
+        description: Version of generation mix calculation rules.
+        data_tests:
+          - not_null

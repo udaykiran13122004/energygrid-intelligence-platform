@@ -1,0 +1,101 @@
+version: 2
+
+models:
+  - name: int_weather_demand_features
+
+    description: >
+      Reusable weather-demand feature model containing matched
+      hourly weather and electricity demand observations.
+      Produces five-degree Celsius temperature bands and heating
+      and cooling degree hours relative to an eighteen-degree
+      reference temperature. Weather stations are geographic
+      proxies and observed weather does not establish a causal
+      relationship with regional electricity demand.
+
+    columns:
+
+      - name: WEATHER_FEATURE_KEY
+        description: Deterministic key identifying the matched weather hour.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: BALANCING_AUTHORITY_KEY
+        description: Balancing authority surrogate key.
+        data_tests:
+          - not_null
+
+      - name: HOUR_KEY
+        description: UTC observation hour surrogate key.
+        data_tests:
+          - not_null
+
+      - name: WEATHER_STATION_KEY
+        description: Matched weather station surrogate key.
+        data_tests:
+          - not_null
+
+      - name: STATION
+        description: Matched weather station geographic proxy.
+        data_tests:
+          - not_null
+
+      - name: WEATHER_MAPPING_TYPE
+        description: Type of weather-to-authority mapping.
+
+      - name: AVG_TEMPERATURE_C
+        description: Observed average hourly temperature in Celsius.
+
+      - name: BASE_TEMPERATURE_C
+        description: Project-specific heating and cooling reference temperature.
+        data_tests:
+          - not_null
+
+      - name: TEMPERATURE_BAND_WIDTH_C
+        description: Width of the temperature grouping interval.
+        data_tests:
+          - not_null
+
+      - name: BAND_LOWER_C
+        description: Inclusive lower boundary of the temperature band.
+
+      - name: BAND_UPPER_C
+        description: Exclusive upper boundary of the temperature band.
+
+      - name: HEATING_DEGREE_HOURS
+        description: Positive difference between reference and observed temperature.
+
+      - name: COOLING_DEGREE_HOURS
+        description: Positive difference between observed and reference temperature.
+
+      - name: TEMPERATURE_REGIME
+        description: Heating, cooling, neutral or unavailable temperature classification.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - HEATING
+                  - COOLING
+                  - NEUTRAL
+                  - TEMPERATURE_UNAVAILABLE
+
+      - name: IS_WEATHER_DEMAND_ELIGIBLE
+        description: Indicates a valid temperature observation and positive demand.
+        data_tests:
+          - not_null
+
+      - name: IS_WEEKEND_UTC
+        description: UTC weekend indicator.
+        data_tests:
+          - not_null
+
+      - name: SOURCE_TRANSFER_RUN_ID
+        description: Validated source warehouse transfer identifier.
+        data_tests:
+          - not_null
+
+      - name: WEATHER_FEATURE_VERSION
+        description: Version of the weather feature transformation rules.
+        data_tests:
+          - not_null

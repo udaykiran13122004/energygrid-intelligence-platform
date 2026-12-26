@@ -1,0 +1,2675 @@
+USE ROLE ENERGYGRID_DBT;
+
+USE WAREHOUSE ENERGYGRID_WH;
+
+USE DATABASE ENERGYGRID;
+
+USE SCHEMA DBT_DEV_CORE;
+
+ALTER SESSION SET TIMEZONE = 'UTC';
+
+ALTER SESSION SET QUERY_TAG =
+    'ENERGYGRID_M10_ANALYTICAL_PROFILING';
+
+SELECT
+    CURRENT_ROLE() AS ACTIVE_ROLE,
+    CURRENT_WAREHOUSE() AS ACTIVE_WAREHOUSE,
+    CURRENT_DATABASE() AS ACTIVE_DATABASE,
+    CURRENT_SCHEMA() AS ACTIVE_SCHEMA,
+    CURRENT_TIMESTAMP() AS SESSION_TIMESTAMP;
+
+
+
+
+
+
+
+    -- ============================================================
+-- Milestone 10: Historical Analytical Data Coverage
+-- ============================================================
+
+SELECT
+    COUNT(*) AS TOTAL_HOURLY_RECORDS,
+
+    COUNT(DISTINCT BALANCING_AUTHORITY)
+        AS BALANCING_AUTHORITIES,
+
+    COUNT(DISTINCT SOURCE_REGION)
+        AS SOURCE_REGIONS,
+
+    COUNT(DISTINCT TRANSFER_RUN_ID)
+        AS TRANSFER_COUNT,
+
+    MIN(HOUR_START_UTC)
+        AS FIRST_OBSERVATION_UTC,
+
+    MAX(HOUR_ENDING_UTC)
+        AS LAST_OBSERVATION_ENDING_UTC,
+
+    COUNT(DEMAND_MW)
+        AS VALID_DEMAND_RECORDS,
+
+    COUNT(DEMAND_FORECAST_MW)
+        AS VALID_FORECAST_RECORDS,
+
+    COUNT(ABSOLUTE_FORECAST_ERROR_MW)
+        AS PAIRED_FORECAST_RECORDS,
+
+    COUNT(WEATHER_AVG_TEMPERATURE_C)
+        AS WEATHER_TEMPERATURE_RECORDS
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2';
+
+
+
+
+
+
+    -- ============================================================
+-- Demand Distribution by Balancing Authority
+-- ============================================================
+
+SELECT
+    BALANCING_AUTHORITY,
+
+    COUNT(*) AS OBSERVED_HOURS,
+
+    COUNT(DEMAND_MW)
+        AS NON_NULL_DEMAND_HOURS,
+
+    COUNT(*) - COUNT(DEMAND_MW)
+        AS NULL_DEMAND_HOURS,
+
+    COALESCE(COUNT_IF(DEMAND_MW = 0), 0)
+        AS ZERO_DEMAND_HOURS,
+
+    COALESCE(COUNT_IF(DEMAND_MW < 0), 0)
+        AS NEGATIVE_DEMAND_HOURS,
+
+    COALESCE(COUNT_IF(DEMAND_MW > 0), 0)
+        AS POSITIVE_DEMAND_HOURS,
+
+    ROUND(MIN(DEMAND_MW), 2)
+        AS MIN_DEMAND_MW,
+
+    ROUND(AVG(DEMAND_MW), 2)
+        AS AVG_DEMAND_MW,
+
+    ROUND(MEDIAN(DEMAND_MW), 2)
+        AS MEDIAN_DEMAND_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.25)
+            WITHIN GROUP (ORDER BY DEMAND_MW),
+        2
+    ) AS P25_DEMAND_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.75)
+            WITHIN GROUP (ORDER BY DEMAND_MW),
+        2
+    ) AS P75_DEMAND_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.95)
+            WITHIN GROUP (ORDER BY DEMAND_MW),
+        2
+    ) AS P95_DEMAND_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.99)
+            WITHIN GROUP (ORDER BY DEMAND_MW),
+        2
+    ) AS P99_DEMAND_MW,
+
+    ROUND(MAX(DEMAND_MW), 2)
+        AS MAX_DEMAND_MW,
+
+    ROUND(STDDEV_SAMP(DEMAND_MW), 2)
+        AS DEMAND_STDDEV_MW,
+
+    ROUND(
+        MAX(DEMAND_MW)
+        / NULLIF(
+            MEDIAN(IFF(DEMAND_MW > 0, DEMAND_MW, NULL)),
+            0
+        ),
+        2
+    ) AS PEAK_TO_POSITIVE_MEDIAN_RATIO
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+GROUP BY BALANCING_AUTHORITY
+
+ORDER BY
+    PEAK_TO_POSITIVE_MEDIAN_RATIO DESC NULLS LAST;
+
+
+
+
+
+
+
+    -- Global measurement completeness
+
+WITH coverage AS (
+    SELECT
+        COUNT(*) AS TOTAL_RECORDS,
+        COUNT(DEMAND_MW) AS NON_NULL_DEMAND,
+        COUNT(DEMAND_FORECAST_MW) AS NON_NULL_FORECAST,
+        COUNT(ABSOLUTE_FORECAST_ERROR_MW) AS PAIRED_FORECAST,
+        COUNT(WEATHER_AVG_TEMPERATURE_C) AS WEATHER_RECORDS
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+    WHERE TRANSFER_RUN_ID =
+        '7f1f9758b5f2473ca577c0727bf23eb2'
+)
+
+SELECT
+    METRIC,
+    RECORD_COUNT,
+    ROUND(
+        100.0 * RECORD_COUNT
+        / NULLIF(TOTAL_RECORDS, 0),
+        4
+    ) AS COVERAGE_PCT
+
+FROM coverage
+
+UNPIVOT (
+    RECORD_COUNT FOR METRIC IN (
+        NON_NULL_DEMAND,
+        NON_NULL_FORECAST,
+        PAIRED_FORECAST,
+        WEATHER_RECORDS
+    )
+)
+
+ORDER BY METRIC;
+
+
+
+
+
+
+-- Existing forecast status distribution
+
+SELECT
+    FORECAST_STATUS,
+
+    COUNT(*) AS RECORD_COUNT,
+
+    COUNT(DEMAND_MW)
+        AS NON_NULL_DEMAND,
+
+    COUNT(DEMAND_FORECAST_MW)
+        AS NON_NULL_FORECAST,
+
+    COUNT(FORECAST_ERROR_MW)
+        AS CALCULATED_ERRORS,
+
+    COUNT(ABSOLUTE_PERCENTAGE_ERROR_PCT)
+        AS PERCENTAGE_ERRORS,
+
+    ROUND(
+        100.0 * COUNT(*)
+        / SUM(COUNT(*)) OVER (),
+        4
+    ) AS RECORD_PCT
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+GROUP BY FORECAST_STATUS
+
+ORDER BY RECORD_COUNT DESC;
+
+
+
+
+
+
+-- Regional forecast error distribution
+
+SELECT
+    BALANCING_AUTHORITY,
+
+    COUNT(*) AS OBSERVED_HOURS,
+
+    COUNT(FORECAST_ERROR_MW)
+        AS PAIRED_HOURS,
+
+    ROUND(
+        AVG(FORECAST_ERROR_MW),
+        2
+    ) AS MEAN_SIGNED_ERROR_MW,
+
+    ROUND(
+        AVG(ABSOLUTE_FORECAST_ERROR_MW),
+        2
+    ) AS MAE_MW,
+
+    ROUND(
+        SQRT(AVG(POWER(FORECAST_ERROR_MW::FLOAT, 2))),
+        2
+    ) AS RMSE_MW,
+
+    ROUND(
+        MEDIAN(ABSOLUTE_FORECAST_ERROR_MW),
+        2
+    ) AS MEDIAN_ABSOLUTE_ERROR_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.95)
+        WITHIN GROUP (
+            ORDER BY ABSOLUTE_FORECAST_ERROR_MW
+        ),
+        2
+    ) AS P95_ABSOLUTE_ERROR_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.99)
+        WITHIN GROUP (
+            ORDER BY ABSOLUTE_FORECAST_ERROR_MW
+        ),
+        2
+    ) AS P99_ABSOLUTE_ERROR_MW,
+
+    ROUND(
+        MAX(ABSOLUTE_FORECAST_ERROR_MW),
+        2
+    ) AS MAX_ABSOLUTE_ERROR_MW,
+
+    ROUND(
+        AVG(ABSOLUTE_PERCENTAGE_ERROR_PCT),
+        2
+    ) AS MAPE_PCT,
+
+    COUNT(ABSOLUTE_PERCENTAGE_ERROR_PCT)
+        AS MAPE_ELIGIBLE_HOURS
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+GROUP BY BALANCING_AUTHORITY
+
+ORDER BY MAPE_PCT DESC NULLS LAST;
+
+
+
+
+
+
+-- Investigate paired records without percentage errors
+
+SELECT
+    CASE
+        WHEN DEMAND_MW IS NULL
+            THEN 'NULL_DEMAND'
+
+        WHEN DEMAND_MW = 0
+            THEN 'ZERO_DEMAND'
+
+        WHEN DEMAND_MW < 0
+            THEN 'NEGATIVE_DEMAND'
+
+        ELSE 'POSITIVE_DEMAND'
+    END AS DEMAND_CATEGORY,
+
+    COUNT(*) AS RECORD_COUNT,
+
+    COUNT(DISTINCT BALANCING_AUTHORITY)
+        AS AFFECTED_AUTHORITIES,
+
+    MIN(DEMAND_MW) AS MIN_DEMAND_MW,
+
+    MAX(DEMAND_MW) AS MAX_DEMAND_MW
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+AND FORECAST_STATUS = 'PAIRED'
+
+AND ABSOLUTE_PERCENTAGE_ERROR_PCT IS NULL
+
+GROUP BY 1
+
+ORDER BY RECORD_COUNT DESC;
+
+
+
+
+
+
+
+-- Profile existing temporal classifications
+
+SELECT
+    TEMPORAL_STATUS,
+
+    COUNT(*) AS RECORD_COUNT,
+
+    COUNT(DISTINCT BALANCING_AUTHORITY)
+        AS AFFECTED_AUTHORITIES,
+
+    MIN(ELAPSED_HOURS)
+        AS MIN_ELAPSED_HOURS,
+
+    MAX(ELAPSED_HOURS)
+        AS MAX_ELAPSED_HOURS,
+
+    COALESCE(SUM(MISSING_HOURS_BEFORE), 0)
+        AS TOTAL_MISSING_HOURS_BEFORE,
+
+    COUNT(DEMAND_CHANGE_1H_MW)
+        AS AVAILABLE_1H_CHANGES,
+
+    COUNT(DEMAND_CHANGE_24H_MW)
+        AS AVAILABLE_24H_CHANGES
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+GROUP BY TEMPORAL_STATUS
+
+ORDER BY RECORD_COUNT DESC;
+
+
+
+
+
+-- Validate existing one-hour demand changes
+
+WITH validation AS (
+
+    SELECT
+        DEMAND_CHANGE_1H_MW,
+
+        CASE
+            WHEN ELAPSED_SECONDS = 3600
+
+            AND DEMAND_MW IS NOT NULL
+
+            AND PREVIOUS_OBSERVED_DEMAND_MW
+                IS NOT NULL
+
+            THEN DEMAND_MW
+                - PREVIOUS_OBSERVED_DEMAND_MW
+
+            ELSE NULL
+
+        END AS EXPECTED_1H_CHANGE_MW
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+    WHERE TRANSFER_RUN_ID =
+        '7f1f9758b5f2473ca577c0727bf23eb2'
+)
+
+SELECT
+    COUNT(*) AS TOTAL_RECORDS,
+
+    COUNT(DEMAND_CHANGE_1H_MW)
+        AS EXISTING_RAMP_RECORDS,
+
+    COUNT(EXPECTED_1H_CHANGE_MW)
+        AS EXPECTED_RAMP_RECORDS,
+
+    COALESCE(COUNT_IF(
+        DEMAND_CHANGE_1H_MW
+        IS DISTINCT FROM EXPECTED_1H_CHANGE_MW
+    ), 0) AS MISMATCHED_RAMP_RECORDS
+
+FROM validation;
+
+
+
+
+
+
+-- Profile consecutive-hour demand changes
+
+SELECT
+    BALANCING_AUTHORITY,
+
+    COUNT(DEMAND_CHANGE_1H_MW)
+        AS VALID_RAMP_HOURS,
+
+    ROUND(MIN(DEMAND_CHANGE_1H_MW), 2)
+        AS MAX_DOWNWARD_CHANGE_MW,
+
+    ROUND(MAX(DEMAND_CHANGE_1H_MW), 2)
+        AS MAX_UPWARD_CHANGE_MW,
+
+    ROUND(
+        MEDIAN(ABS(DEMAND_CHANGE_1H_MW)),
+        2
+    ) AS MEDIAN_ABSOLUTE_RAMP_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.95)
+        WITHIN GROUP (
+            ORDER BY ABS(DEMAND_CHANGE_1H_MW)
+        ),
+        2
+    ) AS P95_ABSOLUTE_RAMP_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.99)
+        WITHIN GROUP (
+            ORDER BY ABS(DEMAND_CHANGE_1H_MW)
+        ),
+        2
+    ) AS P99_ABSOLUTE_RAMP_MW,
+
+    ROUND(
+        MAX(ABS(DEMAND_CHANGE_1H_MW)),
+        2
+    ) AS MAX_ABSOLUTE_RAMP_MW,
+
+    ROUND(
+        MAX(ABS(DEMAND_CHANGE_1H_MW))
+        / NULLIF(
+            MEDIAN(ABS(DEMAND_CHANGE_1H_MW)),
+            0
+        ),
+        2
+    ) AS EXTREME_RAMP_RATIO
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+AND ELAPSED_SECONDS = 3600
+
+GROUP BY BALANCING_AUTHORITY
+
+ORDER BY EXTREME_RAMP_RATIO DESC NULLS LAST;
+
+
+
+
+
+-- ============================================================
+-- Milestone 10: Fuel generation dataset coverage
+-- ============================================================
+
+SELECT
+    COUNT(*) AS TOTAL_FUEL_RECORDS,
+
+    COUNT(DISTINCT BALANCING_AUTHORITY)
+        AS BALANCING_AUTHORITIES,
+
+    COUNT(DISTINCT MEASUREMENT_CODE)
+        AS MEASUREMENT_CODES,
+
+    COUNT(DISTINCT TRANSFER_RUN_ID)
+        AS TRANSFER_COUNT,
+
+    MIN(HOUR_START_UTC)
+        AS FIRST_OBSERVATION_UTC,
+
+    MAX(HOUR_ENDING_UTC)
+        AS LAST_OBSERVATION_UTC,
+
+    COUNT(VALUE_MW)
+        AS NON_NULL_GENERATION_RECORDS,
+
+    COUNT(*) - COUNT(VALUE_MW)
+        AS NULL_GENERATION_RECORDS,
+
+    COALESCE(COUNT_IF(VALUE_MW < 0), 0)
+        AS NEGATIVE_GENERATION_RECORDS,
+
+    COALESCE(COUNT_IF(VALUE_MW = 0), 0)
+        AS ZERO_GENERATION_RECORDS,
+
+    COALESCE(COUNT_IF(VALUE_MW > 0), 0)
+        AS POSITIVE_GENERATION_RECORDS
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_FUEL_OBSERVATIONS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2';
+
+
+
+
+
+    -- Profile generation by fuel measurement
+
+SELECT
+    MEASUREMENT_TYPE,
+
+    MEASUREMENT_CODE,
+
+    MEASUREMENT_VARIANT,
+
+    SOURCE_UNITS,
+
+    COUNT(*) AS TOTAL_RECORDS,
+
+    COUNT(DISTINCT BALANCING_AUTHORITY)
+        AS BALANCING_AUTHORITIES,
+
+    COUNT(VALUE_MW)
+        AS NON_NULL_RECORDS,
+
+    COUNT(*) - COUNT(VALUE_MW)
+        AS NULL_RECORDS,
+
+    COALESCE(COUNT_IF(VALUE_MW < 0), 0)
+        AS NEGATIVE_RECORDS,
+
+    COALESCE(COUNT_IF(VALUE_MW = 0), 0)
+        AS ZERO_RECORDS,
+
+    ROUND(MIN(VALUE_MW), 2)
+        AS MIN_GENERATION_MW,
+
+    ROUND(AVG(VALUE_MW), 2)
+        AS AVG_GENERATION_MW,
+
+    ROUND(MEDIAN(VALUE_MW), 2)
+        AS MEDIAN_GENERATION_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.95)
+        WITHIN GROUP (ORDER BY VALUE_MW),
+        2
+    ) AS P95_GENERATION_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.99)
+        WITHIN GROUP (ORDER BY VALUE_MW),
+        2
+    ) AS P99_GENERATION_MW,
+
+    ROUND(MAX(VALUE_MW), 2)
+        AS MAX_GENERATION_MW
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_FUEL_OBSERVATIONS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+GROUP BY
+    MEASUREMENT_TYPE,
+    MEASUREMENT_CODE,
+    MEASUREMENT_VARIANT,
+    SOURCE_UNITS
+
+ORDER BY
+    MEASUREMENT_CODE,
+    MEASUREMENT_VARIANT;
+
+
+
+
+
+
+    -- Investigate negative fuel generation
+
+SELECT
+    MEASUREMENT_CODE,
+
+    MEASUREMENT_VARIANT,
+
+    COUNT(*) AS NEGATIVE_RECORDS,
+
+    COUNT(DISTINCT BALANCING_AUTHORITY)
+        AS AFFECTED_AUTHORITIES,
+
+    ROUND(MIN(VALUE_MW), 2)
+        AS MOST_NEGATIVE_MW,
+
+    ROUND(MEDIAN(VALUE_MW), 2)
+        AS MEDIAN_NEGATIVE_MW,
+
+    ROUND(MAX(VALUE_MW), 2)
+        AS LEAST_NEGATIVE_MW
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_FUEL_OBSERVATIONS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+AND VALUE_MW < 0
+
+GROUP BY
+    MEASUREMENT_CODE,
+    MEASUREMENT_VARIANT
+
+ORDER BY NEGATIVE_RECORDS DESC;
+
+
+
+
+
+
+-- Profile hourly fuel coverage
+
+SELECT
+    FUEL_COVERAGE_STATUS,
+
+    COUNT(*) AS HOURLY_RECORDS,
+
+    COUNT(DISTINCT BALANCING_AUTHORITY)
+        AS AFFECTED_AUTHORITIES,
+
+    MIN(FUEL_OBSERVATION_COUNT)
+        AS MIN_FUEL_OBSERVATIONS,
+
+    MAX(FUEL_OBSERVATION_COUNT)
+        AS MAX_FUEL_OBSERVATIONS,
+
+    ROUND(AVG(FUEL_OBSERVATION_COUNT), 2)
+        AS AVG_FUEL_OBSERVATIONS,
+
+    COUNT(REPORTED_FUEL_GENERATION_MW)
+        AS NON_NULL_FUEL_TOTALS,
+
+    COUNT(REGIONAL_NET_GENERATION_MW)
+        AS NON_NULL_REGIONAL_TOTALS,
+
+    COUNT(REPORTED_GENERATION_DIFFERENCE_MW)
+        AS COMPARABLE_GENERATION_RECORDS,
+
+    COALESCE(
+        SUM(NEGATIVE_FUEL_OBSERVATION_COUNT),
+        0
+    ) AS NEGATIVE_FUEL_OBSERVATIONS
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+GROUP BY FUEL_COVERAGE_STATUS
+
+ORDER BY HOURLY_RECORDS DESC;
+
+
+
+
+
+
+-- Profile regional generation differences
+
+SELECT
+    BALANCING_AUTHORITY,
+
+    COUNT(*) AS TOTAL_HOURLY_RECORDS,
+
+    COUNT(REPORTED_GENERATION_DIFFERENCE_MW)
+        AS COMPARABLE_HOURS,
+
+    COALESCE(COUNT_IF(
+        REPORTED_GENERATION_DIFFERENCE_MW = 0
+    ), 0) AS EXACT_MATCH_HOURS,
+
+    ROUND(
+        AVG(ABS(REPORTED_GENERATION_DIFFERENCE_MW)),
+        2
+    ) AS MEAN_ABSOLUTE_DIFFERENCE_MW,
+
+    ROUND(
+        MEDIAN(ABS(REPORTED_GENERATION_DIFFERENCE_MW)),
+        2
+    ) AS MEDIAN_ABSOLUTE_DIFFERENCE_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.95)
+        WITHIN GROUP (
+            ORDER BY ABS(
+                REPORTED_GENERATION_DIFFERENCE_MW
+            )
+        ),
+        2
+    ) AS P95_ABSOLUTE_DIFFERENCE_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.99)
+        WITHIN GROUP (
+            ORDER BY ABS(
+                REPORTED_GENERATION_DIFFERENCE_MW
+            )
+        ),
+        2
+    ) AS P99_ABSOLUTE_DIFFERENCE_MW,
+
+    ROUND(
+        MAX(ABS(REPORTED_GENERATION_DIFFERENCE_MW)),
+        2
+    ) AS MAX_ABSOLUTE_DIFFERENCE_MW
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+GROUP BY BALANCING_AUTHORITY
+
+ORDER BY
+    MAX_ABSOLUTE_DIFFERENCE_MW DESC NULLS LAST;
+
+
+
+
+
+
+
+
+
+
+
+SELECT
+    ORDINAL_POSITION,
+    COLUMN_NAME,
+    DATA_TYPE,
+    IS_NULLABLE
+FROM ENERGYGRID.INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = 'DBT_DEV_CORE'
+    AND TABLE_NAME = 'FCT_WEATHER_HOURLY'
+ORDER BY ORDINAL_POSITION;
+
+
+
+
+SELECT *
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_WEATHER_HOURLY
+LIMIT 5;
+
+
+
+
+
+SELECT
+    ORDINAL_POSITION,
+    COLUMN_NAME,
+    DATA_TYPE
+FROM ENERGYGRID.INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = 'DBT_DEV_CORE'
+    AND TABLE_NAME = 'FCT_HOURLY_ANALYTICS'
+    AND (
+        COLUMN_NAME ILIKE '%WEATHER%'
+        OR COLUMN_NAME ILIKE '%STATION%'
+        OR COLUMN_NAME ILIKE '%TEMPERATURE%'
+        OR COLUMN_NAME ILIKE '%HUMIDITY%'
+        OR COLUMN_NAME ILIKE '%WIND%'
+    )
+ORDER BY ORDINAL_POSITION;
+
+
+
+
+
+-- ============================================================
+-- 10.2.7.1 Weather dataset coverage
+-- ============================================================
+
+SELECT
+    COUNT(*) AS TOTAL_WEATHER_RECORDS,
+
+    COUNT(DISTINCT STATION)
+        AS WEATHER_STATIONS,
+
+    COUNT(DISTINCT BALANCING_AUTHORITY)
+        AS BALANCING_AUTHORITIES,
+
+    COUNT(DISTINCT TRANSFER_RUN_ID)
+        AS TRANSFER_COUNT,
+
+    MIN(HOUR_START_UTC)
+        AS FIRST_OBSERVATION_UTC,
+
+    MAX(HOUR_ENDING_UTC)
+        AS LAST_OBSERVATION_UTC,
+
+    SUM(OBSERVATION_COUNT)
+        AS UNDERLYING_WEATHER_OBSERVATIONS
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_WEATHER_HOURLY
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2';
+
+
+
+
+
+
+    -- ============================================================
+-- 10.2.7.2 Weather station mapping and coverage
+-- ============================================================
+
+SELECT
+    STATION,
+
+    BALANCING_AUTHORITY,
+
+    MAPPING_TYPE,
+
+    COUNT(*) AS HOURLY_RECORDS,
+
+    COUNT(DISTINCT HOUR_START_UTC)
+        AS DISTINCT_OBSERVED_HOURS,
+
+    MIN(HOUR_START_UTC)
+        AS FIRST_HOUR_UTC,
+
+    MAX(HOUR_ENDING_UTC)
+        AS LAST_HOUR_UTC,
+
+    SUM(OBSERVATION_COUNT)
+        AS UNDERLYING_OBSERVATIONS,
+
+    MIN(OBSERVATION_COUNT)
+        AS MIN_OBSERVATIONS_PER_HOUR,
+
+    MAX(OBSERVATION_COUNT)
+        AS MAX_OBSERVATIONS_PER_HOUR,
+
+    ROUND(AVG(OBSERVATION_COUNT), 2)
+        AS AVG_OBSERVATIONS_PER_HOUR
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_WEATHER_HOURLY
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+GROUP BY
+    STATION,
+    BALANCING_AUTHORITY,
+    MAPPING_TYPE
+
+ORDER BY
+    BALANCING_AUTHORITY,
+    STATION;
+
+
+
+
+
+
+    -- ============================================================
+-- 10.2.7.3 Weather measurement completeness
+-- ============================================================
+
+SELECT
+    STATION,
+
+    BALANCING_AUTHORITY,
+
+    COUNT(*) AS TOTAL_HOURS,
+
+    COUNT(AVG_DEW_POINT_C)
+        AS VALID_DEW_POINT_HOURS,
+
+    COUNT(AVG_RELATIVE_HUMIDITY_PCT)
+        AS VALID_HUMIDITY_HOURS,
+
+    COUNT(*) - COUNT(AVG_DEW_POINT_C)
+        AS MISSING_DEW_POINT_HOURS,
+
+    COUNT(*) - COUNT(AVG_RELATIVE_HUMIDITY_PCT)
+        AS MISSING_HUMIDITY_HOURS,
+
+    ROUND(
+        100.0 * COUNT(AVG_DEW_POINT_C)
+        / NULLIF(COUNT(*), 0),
+        4
+    ) AS DEW_POINT_COVERAGE_PCT,
+
+    ROUND(
+        100.0 * COUNT(AVG_RELATIVE_HUMIDITY_PCT)
+        / NULLIF(COUNT(*), 0),
+        4
+    ) AS HUMIDITY_COVERAGE_PCT
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_WEATHER_HOURLY
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+GROUP BY
+    STATION,
+    BALANCING_AUTHORITY
+
+ORDER BY BALANCING_AUTHORITY;
+
+
+
+
+
+
+-- ============================================================
+-- 10.2.7.4 Integrated weather coverage
+-- ============================================================
+
+SELECT
+    WEATHER_COVERAGE_STATUS,
+
+    COUNT(*) AS HOURLY_RECORDS,
+
+    COUNT(DISTINCT BALANCING_AUTHORITY)
+        AS BALANCING_AUTHORITIES,
+
+    COUNT(DISTINCT WEATHER_PROXY_STATION)
+        AS WEATHER_STATIONS,
+
+    COUNT(WEATHER_AVG_TEMPERATURE_C)
+        AS TEMPERATURE_AVAILABLE_HOURS,
+
+    COUNT(WEATHER_AVG_HUMIDITY_PCT)
+        AS HUMIDITY_AVAILABLE_HOURS,
+
+    ROUND(
+        100.0 * COUNT(*)
+        / NULLIF(SUM(COUNT(*)) OVER (), 0),
+        4
+    ) AS COVERAGE_PCT
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+GROUP BY WEATHER_COVERAGE_STATUS
+
+ORDER BY HOURLY_RECORDS DESC;
+
+
+
+
+
+
+-- ============================================================
+-- 10.2.7.5 Weather and electricity demand pairing
+-- ============================================================
+
+SELECT
+    BALANCING_AUTHORITY,
+
+    WEATHER_PROXY_STATION,
+
+    COUNT(*) AS WEATHER_LINKED_HOURS,
+
+    COUNT(DEMAND_MW)
+        AS DEMAND_AVAILABLE_HOURS,
+
+    COUNT(WEATHER_AVG_TEMPERATURE_C)
+        AS TEMPERATURE_AVAILABLE_HOURS,
+
+    COUNT_IF(
+        DEMAND_MW IS NOT NULL
+        AND WEATHER_AVG_TEMPERATURE_C IS NOT NULL
+    ) AS PAIRED_DEMAND_TEMPERATURE_HOURS,
+
+    ROUND(
+        100.0 * COUNT_IF(
+            DEMAND_MW IS NOT NULL
+            AND WEATHER_AVG_TEMPERATURE_C IS NOT NULL
+        ) / NULLIF(COUNT(*), 0),
+        4
+    ) AS PAIRING_COVERAGE_PCT
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+    AND WEATHER_OBSERVATION_COUNT > 0
+
+GROUP BY
+    BALANCING_AUTHORITY,
+    WEATHER_PROXY_STATION
+
+ORDER BY BALANCING_AUTHORITY;
+
+
+
+
+
+
+
+
+-- ============================================================
+-- 10.2.7.6 Weather integration reconciliation
+-- ============================================================
+
+WITH weather_fact AS (
+
+    SELECT
+        STATION,
+        BALANCING_AUTHORITY,
+        HOUR_ENDING_UTC,
+        COUNT(*) AS WEATHER_ROWS
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_WEATHER_HOURLY
+
+    WHERE TRANSFER_RUN_ID =
+        '7f1f9758b5f2473ca577c0727bf23eb2'
+
+    GROUP BY
+        STATION,
+        BALANCING_AUTHORITY,
+        HOUR_ENDING_UTC
+
+),
+
+hourly_fact AS (
+
+    SELECT
+        WEATHER_PROXY_STATION AS STATION,
+        BALANCING_AUTHORITY,
+        HOUR_ENDING_UTC,
+        COUNT(*) AS HOURLY_ROWS
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+    WHERE TRANSFER_RUN_ID =
+        '7f1f9758b5f2473ca577c0727bf23eb2'
+
+        AND WEATHER_OBSERVATION_COUNT > 0
+
+    GROUP BY
+        WEATHER_PROXY_STATION,
+        BALANCING_AUTHORITY,
+        HOUR_ENDING_UTC
+
+),
+
+reconciliation AS (
+
+    SELECT
+        w.WEATHER_ROWS,
+        h.HOURLY_ROWS
+
+    FROM weather_fact w
+
+    FULL OUTER JOIN hourly_fact h
+        ON w.STATION = h.STATION
+        AND w.BALANCING_AUTHORITY =
+            h.BALANCING_AUTHORITY
+        AND w.HOUR_ENDING_UTC =
+            h.HOUR_ENDING_UTC
+
+)
+
+SELECT
+    COALESCE(SUM(WEATHER_ROWS), 0)
+        AS WEATHER_FACT_RECORDS,
+
+    COALESCE(SUM(HOURLY_ROWS), 0)
+        AS INTEGRATED_WEATHER_RECORDS,
+
+    COUNT_IF(
+        WEATHER_ROWS = 1
+        AND HOURLY_ROWS = 1
+    ) AS MATCHED_HOURLY_KEYS,
+
+    COUNT_IF(HOURLY_ROWS IS NULL)
+        AS UNMATCHED_WEATHER_KEYS,
+
+    COUNT_IF(WEATHER_ROWS IS NULL)
+        AS UNMATCHED_INTEGRATED_KEYS,
+
+    COUNT_IF(
+        WEATHER_ROWS > 1
+        OR HOURLY_ROWS > 1
+    ) AS DUPLICATE_KEYS,
+
+    CASE
+        WHEN COALESCE(SUM(WEATHER_ROWS), 0) > 0
+            AND COUNT_IF(
+                COALESCE(WEATHER_ROWS, 0) <> 1
+                OR COALESCE(HOURLY_ROWS, 0) <> 1
+            ) = 0
+        THEN 'PASSED'
+        ELSE 'FAILED'
+    END AS RECONCILIATION_STATUS
+
+FROM reconciliation;
+
+
+
+
+
+-- ============================================================
+-- 10.2.8.1 Extreme positive demand observations
+-- ============================================================
+
+SELECT
+    BALANCING_AUTHORITY,
+    HOUR_START_UTC,
+    HOUR_ENDING_UTC,
+    DEMAND_MW,
+    DEMAND_FORECAST_MW,
+    REGIONAL_NET_GENERATION_MW,
+    TOTAL_INTERCHANGE_MW,
+    FORECAST_ERROR_MW,
+    SOURCE_FILE,
+    SOURCE_ROW_ID,
+    TRANSFER_RUN_ID
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+    AND DEMAND_MW IS NOT NULL
+
+ORDER BY
+    DEMAND_MW DESC,
+    BALANCING_AUTHORITY,
+    HOUR_ENDING_UTC
+
+LIMIT 30;
+
+
+
+
+
+-- ============================================================
+-- 10.2.8.2 Negative and zero demand profiling
+-- ============================================================
+
+SELECT
+    BALANCING_AUTHORITY,
+
+    COUNT(*) AS TOTAL_HOURLY_RECORDS,
+
+    COUNT(DEMAND_MW)
+        AS AVAILABLE_DEMAND_RECORDS,
+
+    COALESCE(COUNT_IF(DEMAND_MW < 0), 0)
+        AS NEGATIVE_DEMAND_RECORDS,
+
+    COALESCE(COUNT_IF(DEMAND_MW = 0), 0)
+        AS ZERO_DEMAND_RECORDS,
+
+    COUNT(*) - COUNT(DEMAND_MW)
+        AS MISSING_DEMAND_RECORDS,
+
+    MIN(DEMAND_MW)
+        AS MIN_DEMAND_MW,
+
+    MAX(DEMAND_MW)
+        AS MAX_DEMAND_MW,
+
+    ROUND(
+        100.0 * COALESCE(COUNT_IF(DEMAND_MW < 0), 0)
+        / NULLIF(COUNT(DEMAND_MW), 0),
+        4
+    ) AS NEGATIVE_DEMAND_PCT
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+GROUP BY BALANCING_AUTHORITY
+
+ORDER BY
+    NEGATIVE_DEMAND_RECORDS DESC,
+    ZERO_DEMAND_RECORDS DESC,
+    BALANCING_AUTHORITY;
+
+
+
+
+
+
+    -- ============================================================
+-- 10.2.8.3 Authority-specific statistical baseline
+-- ============================================================
+
+SELECT
+    BALANCING_AUTHORITY,
+
+    COUNT(DEMAND_MW)
+        AS AVAILABLE_DEMAND_RECORDS,
+
+    MIN(DEMAND_MW)
+        AS MIN_DEMAND_MW,
+
+    ROUND(AVG(DEMAND_MW), 2)
+        AS MEAN_DEMAND_MW,
+
+    ROUND(MEDIAN(DEMAND_MW), 2)
+        AS MEDIAN_DEMAND_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.25)
+        WITHIN GROUP (ORDER BY DEMAND_MW),
+        2
+    ) AS P25_DEMAND_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.75)
+        WITHIN GROUP (ORDER BY DEMAND_MW),
+        2
+    ) AS P75_DEMAND_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.95)
+        WITHIN GROUP (ORDER BY DEMAND_MW),
+        2
+    ) AS P95_DEMAND_MW,
+
+    ROUND(
+        PERCENTILE_CONT(0.99)
+        WITHIN GROUP (ORDER BY DEMAND_MW),
+        2
+    ) AS P99_DEMAND_MW,
+
+    MAX(DEMAND_MW)
+        AS MAX_DEMAND_MW,
+
+    ROUND(STDDEV_SAMP(DEMAND_MW), 2)
+        AS DEMAND_STDDEV_MW,
+
+    ROUND(
+        MAX(DEMAND_MW)
+        / NULLIF(MEDIAN(DEMAND_MW), 0),
+        4
+    ) AS MAX_TO_MEDIAN_RATIO
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+GROUP BY BALANCING_AUTHORITY
+
+ORDER BY MAX_TO_MEDIAN_RATIO DESC NULLS LAST;
+
+
+
+
+
+
+-- ============================================================
+-- 10.2.8.4 Robust demand outlier profiling
+-- ============================================================
+
+WITH demand_data AS (
+
+    SELECT
+        BALANCING_AUTHORITY,
+        DEMAND_MW
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+    WHERE TRANSFER_RUN_ID =
+        '7f1f9758b5f2473ca577c0727bf23eb2'
+
+        AND DEMAND_MW IS NOT NULL
+
+),
+
+authority_baseline AS (
+
+    SELECT
+        BALANCING_AUTHORITY,
+
+        COUNT(*) AS BASELINE_RECORDS,
+
+        PERCENTILE_CONT(0.25)
+            WITHIN GROUP (ORDER BY DEMAND_MW)
+            AS Q1,
+
+        PERCENTILE_CONT(0.75)
+            WITHIN GROUP (ORDER BY DEMAND_MW)
+            AS Q3
+
+    FROM demand_data
+
+    GROUP BY BALANCING_AUTHORITY
+
+),
+
+thresholds AS (
+
+    SELECT
+        BALANCING_AUTHORITY,
+        BASELINE_RECORDS,
+        Q1,
+        Q3,
+        Q3 - Q1 AS IQR,
+
+        Q1 - 3 * (Q3 - Q1)
+            AS LOWER_BOUND_MW,
+
+        Q3 + 3 * (Q3 - Q1)
+            AS UPPER_BOUND_MW
+
+    FROM authority_baseline
+
+)
+
+SELECT
+    d.BALANCING_AUTHORITY,
+
+    COUNT(*) AS DEMAND_RECORDS,
+
+    ROUND(t.Q1, 2) AS Q1_DEMAND_MW,
+
+    ROUND(t.Q3, 2) AS Q3_DEMAND_MW,
+
+    ROUND(t.IQR, 2) AS IQR_MW,
+
+    ROUND(t.LOWER_BOUND_MW, 2)
+        AS LOWER_BOUND_MW,
+
+    ROUND(t.UPPER_BOUND_MW, 2)
+        AS UPPER_BOUND_MW,
+
+    CASE
+        WHEN t.IQR > 0
+            AND t.BASELINE_RECORDS >= 30
+        THEN 'BASELINE_AVAILABLE'
+        ELSE 'INSUFFICIENT_BASELINE'
+    END AS BASELINE_STATUS,
+
+    CASE
+        WHEN t.IQR > 0
+            AND t.BASELINE_RECORDS >= 30
+        THEN COALESCE(
+            COUNT_IF(d.DEMAND_MW < t.LOWER_BOUND_MW),
+            0
+        )
+    END AS LOWER_OUTLIERS,
+
+    CASE
+        WHEN t.IQR > 0
+            AND t.BASELINE_RECORDS >= 30
+        THEN COALESCE(
+            COUNT_IF(d.DEMAND_MW > t.UPPER_BOUND_MW),
+            0
+        )
+    END AS UPPER_OUTLIERS,
+
+    MAX(d.DEMAND_MW) AS MAX_OBSERVED_MW
+
+FROM demand_data d
+
+INNER JOIN thresholds t
+    ON d.BALANCING_AUTHORITY =
+        t.BALANCING_AUTHORITY
+
+GROUP BY
+    d.BALANCING_AUTHORITY,
+    t.BASELINE_RECORDS,
+    t.Q1,
+    t.Q3,
+    t.IQR,
+    t.LOWER_BOUND_MW,
+    t.UPPER_BOUND_MW
+
+ORDER BY
+    UPPER_OUTLIERS DESC NULLS LAST,
+    LOWER_OUTLIERS DESC NULLS LAST;
+
+
+
+
+
+    -- ============================================================
+-- 10.2.8.5 Missing statistical baseline investigation
+-- ============================================================
+
+SELECT
+    BALANCING_AUTHORITY,
+
+    COUNT(*) AS TOTAL_HOURLY_RECORDS,
+
+    COUNT(DEMAND_MW)
+        AS AVAILABLE_DEMAND_RECORDS,
+
+    COUNT(*) - COUNT(DEMAND_MW)
+        AS MISSING_DEMAND_RECORDS,
+
+    CASE
+        WHEN COUNT(DEMAND_MW) = 0
+        THEN 'NO_DEMAND_DATA'
+
+        WHEN COUNT(DEMAND_MW) < 30
+        THEN 'INSUFFICIENT_OBSERVATIONS'
+
+        ELSE 'BASELINE_CANDIDATE'
+    END AS BASELINE_STATUS
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+GROUP BY BALANCING_AUTHORITY
+
+HAVING COUNT(DEMAND_MW) < 30
+
+ORDER BY
+    AVAILABLE_DEMAND_RECORDS,
+    BALANCING_AUTHORITY;
+
+
+
+
+
+
+    -- ============================================================
+-- 10.2.8.6 Extreme forecast error investigation
+-- ============================================================
+
+SELECT
+    BALANCING_AUTHORITY,
+
+    HOUR_START_UTC,
+
+    HOUR_ENDING_UTC,
+
+    DEMAND_MW,
+
+    DEMAND_FORECAST_MW,
+
+    FORECAST_ERROR_MW,
+
+    ABSOLUTE_FORECAST_ERROR_MW,
+
+    ABSOLUTE_PERCENTAGE_ERROR_PCT,
+
+    FORECAST_STATUS,
+
+    SOURCE_FILE,
+
+    SOURCE_ROW_ID,
+
+    TRANSFER_RUN_ID
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+    AND ABSOLUTE_FORECAST_ERROR_MW IS NOT NULL
+
+ORDER BY
+    ABSOLUTE_FORECAST_ERROR_MW DESC,
+    BALANCING_AUTHORITY,
+    HOUR_ENDING_UTC
+
+LIMIT 30;
+
+
+
+
+
+
+
+-- ============================================================
+-- 10.2.8.7 Extreme hourly ramp investigation
+-- ============================================================
+
+SELECT
+    BALANCING_AUTHORITY,
+
+    PREVIOUS_OBSERVED_HOUR_UTC,
+
+    HOUR_ENDING_UTC,
+
+    PREVIOUS_OBSERVED_DEMAND_MW,
+
+    DEMAND_MW,
+
+    DEMAND_CHANGE_1H_MW,
+
+    ABS(DEMAND_CHANGE_1H_MW)
+        AS ABSOLUTE_RAMP_MW,
+
+    ROUND(
+        100.0 * DEMAND_CHANGE_1H_MW
+        / NULLIF(ABS(PREVIOUS_OBSERVED_DEMAND_MW), 0),
+        2
+    ) AS RAMP_CHANGE_PCT,
+
+    ELAPSED_SECONDS,
+
+    TEMPORAL_STATUS,
+
+    SOURCE_FILE,
+
+    SOURCE_ROW_ID
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+    AND DEMAND_CHANGE_1H_MW IS NOT NULL
+
+    AND ELAPSED_SECONDS = 3600
+
+ORDER BY
+    ABSOLUTE_RAMP_MW DESC,
+    BALANCING_AUTHORITY,
+    HOUR_ENDING_UTC
+
+LIMIT 30;
+
+
+
+
+
+
+
+-- ============================================================
+-- 10.2.8.8 Extreme fuel generation investigation
+-- ============================================================
+
+SELECT
+    BALANCING_AUTHORITY,
+
+    HOUR_START_UTC,
+
+    HOUR_ENDING_UTC,
+
+    MEASUREMENT_CODE,
+
+    MEASUREMENT_VARIANT,
+
+    VALUE_RAW,
+
+    VALUE_MW,
+
+    ABS(VALUE_MW)
+        AS ABSOLUTE_GENERATION_MW,
+
+    VALUE_STATUS,
+
+    SOURCE_UNITS,
+
+    OBSERVATION_ID,
+
+    SOURCE_FILE,
+
+    SOURCE_ROW_ID,
+
+    SOURCE_RECORD_SHA256,
+
+    TRANSFER_RUN_ID
+
+FROM ENERGYGRID.DBT_DEV_CORE.FCT_FUEL_OBSERVATIONS
+
+WHERE TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+    AND VALUE_MW IS NOT NULL
+
+ORDER BY
+    ABSOLUTE_GENERATION_MW DESC,
+    BALANCING_AUTHORITY,
+    HOUR_ENDING_UTC,
+    MEASUREMENT_CODE
+
+LIMIT 30;
+
+
+
+
+
+
+-- ============================================================
+-- 10.2.8.9 Suspicious demand event context
+-- ============================================================
+
+WITH suspicious_events AS (
+
+    SELECT
+        'TVA' AS BALANCING_AUTHORITY,
+
+        TO_TIMESTAMP_NTZ(
+            '2024-12-18 15:00:00'
+        ) AS EVENT_HOUR_ENDING_UTC
+
+    UNION ALL
+
+    SELECT
+        'AVA',
+
+        TO_TIMESTAMP_NTZ(
+            '2025-10-12 10:00:00'
+        )
+
+)
+
+SELECT
+    e.BALANCING_AUTHORITY,
+
+    e.EVENT_HOUR_ENDING_UTC,
+
+    h.HOUR_ENDING_UTC,
+
+    DATEDIFF(
+        'HOUR',
+        e.EVENT_HOUR_ENDING_UTC,
+        h.HOUR_ENDING_UTC
+    ) AS HOURS_FROM_EVENT,
+
+    h.DEMAND_MW,
+
+    h.DEMAND_FORECAST_MW,
+
+    h.REGIONAL_NET_GENERATION_MW,
+
+    h.TOTAL_INTERCHANGE_MW,
+
+    h.REPORTED_FUEL_GENERATION_MW,
+
+    h.FORECAST_ERROR_MW,
+
+    h.DEMAND_CHANGE_1H_MW,
+
+    h.SOURCE_FILE,
+
+    h.SOURCE_ROW_ID,
+
+    h.TRANSFER_RUN_ID
+
+FROM suspicious_events e
+
+INNER JOIN
+    ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS h
+
+    ON h.BALANCING_AUTHORITY =
+        e.BALANCING_AUTHORITY
+
+    AND h.HOUR_ENDING_UTC BETWEEN
+
+        DATEADD(
+            'HOUR',
+            -6,
+            e.EVENT_HOUR_ENDING_UTC
+        )
+
+        AND DATEADD(
+            'HOUR',
+            6,
+            e.EVENT_HOUR_ENDING_UTC
+        )
+
+WHERE h.TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+ORDER BY
+    e.BALANCING_AUTHORITY,
+    h.HOUR_ENDING_UTC;
+
+
+
+
+
+
+
+    -- ============================================================
+-- 10.2.8.10A Regional observation source traceability
+-- ============================================================
+
+WITH suspicious_events AS (
+
+    SELECT
+        COLUMN1::VARCHAR AS BALANCING_AUTHORITY,
+
+        TO_TIMESTAMP_NTZ(COLUMN2::VARCHAR)
+            AS HOUR_ENDING_UTC
+
+    FROM VALUES
+
+        ('TVA', '2024-12-18 15:00:00'),
+
+        ('AVA', '2025-10-12 10:00:00'),
+
+        ('AVA', '2025-10-12 11:00:00'),
+
+        ('WALC', '2024-08-30 00:00:00'),
+
+        ('WALC', '2024-09-06 00:00:00')
+
+)
+
+SELECT
+    r.BALANCING_AUTHORITY,
+
+    r.HOUR_ENDING_UTC,
+
+    r.MEASUREMENT_TYPE,
+
+    r.MEASUREMENT_CODE,
+
+    r.MEASUREMENT_VARIANT,
+
+    r.VALUE_RAW,
+
+    r.VALUE_MW,
+
+    r.VALUE_STATUS,
+
+    r.SOURCE_UNITS,
+
+    r.SOURCE_COLUMN,
+
+    r.SOURCE_FILE,
+
+    r.SOURCE_ROW_ID,
+
+    r.SOURCE_RECORD_SHA256,
+
+    r.OBSERVATION_ID,
+
+    r.EXPORT_ID,
+
+    r.TRANSFER_RUN_ID
+
+FROM
+    ENERGYGRID.DBT_DEV_CORE.FCT_REGION_OBSERVATIONS r
+
+INNER JOIN suspicious_events e
+
+    ON r.BALANCING_AUTHORITY =
+        e.BALANCING_AUTHORITY
+
+    AND r.HOUR_ENDING_UTC =
+        e.HOUR_ENDING_UTC
+
+WHERE r.TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+ORDER BY
+    r.BALANCING_AUTHORITY,
+    r.HOUR_ENDING_UTC,
+    r.MEASUREMENT_CODE,
+    r.MEASUREMENT_VARIANT;
+
+
+
+
+
+    -- ============================================================
+-- 10.2.8.10B Fuel observation source traceability
+-- ============================================================
+
+WITH suspicious_events AS (
+
+    SELECT
+        COLUMN1::VARCHAR AS BALANCING_AUTHORITY,
+
+        TO_TIMESTAMP_NTZ(COLUMN2::VARCHAR)
+            AS HOUR_ENDING_UTC
+
+    FROM VALUES
+
+        ('TVA', '2024-12-18 15:00:00'),
+
+        ('AVA', '2025-10-12 10:00:00'),
+
+        ('AVA', '2025-10-12 11:00:00'),
+
+        ('WALC', '2024-08-30 00:00:00'),
+
+        ('WALC', '2024-09-06 00:00:00')
+
+)
+
+SELECT
+    f.BALANCING_AUTHORITY,
+
+    f.HOUR_ENDING_UTC,
+
+    f.MEASUREMENT_CODE,
+
+    f.MEASUREMENT_VARIANT,
+
+    f.VALUE_RAW,
+
+    f.VALUE_MW,
+
+    f.VALUE_STATUS,
+
+    f.SOURCE_UNITS,
+
+    f.SOURCE_COLUMN,
+
+    f.SOURCE_FILE,
+
+    f.SOURCE_ROW_ID,
+
+    f.SOURCE_RECORD_SHA256,
+
+    f.OBSERVATION_ID,
+
+    f.EXPORT_ID,
+
+    f.TRANSFER_RUN_ID
+
+FROM
+    ENERGYGRID.DBT_DEV_CORE.FCT_FUEL_OBSERVATIONS f
+
+INNER JOIN suspicious_events e
+
+    ON f.BALANCING_AUTHORITY =
+        e.BALANCING_AUTHORITY
+
+    AND f.HOUR_ENDING_UTC =
+        e.HOUR_ENDING_UTC
+
+WHERE f.TRANSFER_RUN_ID =
+    '7f1f9758b5f2473ca577c0727bf23eb2'
+
+ORDER BY
+    f.BALANCING_AUTHORITY,
+    f.HOUR_ENDING_UTC,
+    ABS(f.VALUE_MW) DESC NULLS LAST,
+    f.MEASUREMENT_CODE,
+    f.MEASUREMENT_VARIANT;
+
+
+
+
+
+
+    -- ============================================================
+-- 10.2.8.10C Source payload numeric consistency
+-- ============================================================
+
+WITH suspicious_events AS (
+
+    SELECT
+        COLUMN1::VARCHAR AS BALANCING_AUTHORITY,
+
+        TO_TIMESTAMP_NTZ(COLUMN2::VARCHAR)
+            AS HOUR_ENDING_UTC
+
+    FROM VALUES
+
+        ('TVA', '2024-12-18 15:00:00'),
+
+        ('AVA', '2025-10-12 10:00:00'),
+
+        ('AVA', '2025-10-12 11:00:00'),
+
+        ('WALC', '2024-08-30 00:00:00'),
+
+        ('WALC', '2024-09-06 00:00:00')
+
+),
+
+source_observations AS (
+
+    SELECT
+        'REGION' AS DATASET,
+
+        BALANCING_AUTHORITY,
+
+        HOUR_ENDING_UTC,
+
+        VALUE_RAW,
+
+        VALUE_MW,
+
+        SOURCE_UNITS
+
+    FROM
+        ENERGYGRID.DBT_DEV_CORE.FCT_REGION_OBSERVATIONS
+
+    WHERE TRANSFER_RUN_ID =
+        '7f1f9758b5f2473ca577c0727bf23eb2'
+
+    UNION ALL
+
+    SELECT
+        'FUEL',
+
+        BALANCING_AUTHORITY,
+
+        HOUR_ENDING_UTC,
+
+        VALUE_RAW,
+
+        VALUE_MW,
+
+        SOURCE_UNITS
+
+    FROM
+        ENERGYGRID.DBT_DEV_CORE.FCT_FUEL_OBSERVATIONS
+
+    WHERE TRANSFER_RUN_ID =
+        '7f1f9758b5f2473ca577c0727bf23eb2'
+
+),
+
+parsed AS (
+
+    SELECT
+        s.*,
+
+        TRY_TO_DECIMAL(
+            TRIM(TO_VARCHAR(s.VALUE_RAW)),
+            38,
+            6
+        ) AS PARSED_RAW_VALUE
+
+    FROM source_observations s
+
+    INNER JOIN suspicious_events e
+
+        ON s.BALANCING_AUTHORITY =
+            e.BALANCING_AUTHORITY
+
+        AND s.HOUR_ENDING_UTC =
+            e.HOUR_ENDING_UTC
+
+)
+
+SELECT
+    DATASET,
+
+    BALANCING_AUTHORITY,
+
+    HOUR_ENDING_UTC,
+
+    SOURCE_UNITS,
+
+    COUNT(*) AS TOTAL_OBSERVATIONS,
+
+    COUNT(PARSED_RAW_VALUE)
+        AS NUMERIC_RAW_VALUES,
+
+    COUNT(VALUE_MW)
+        AS NORMALIZED_NUMERIC_VALUES,
+
+    COUNT(
+        CASE
+            WHEN PARSED_RAW_VALUE = VALUE_MW
+            THEN 1
+        END
+    ) AS MATCHED_NUMERIC_VALUES,
+
+    COUNT(
+        CASE
+            WHEN PARSED_RAW_VALUE IS NOT NULL
+
+                AND VALUE_MW IS NOT NULL
+
+                AND PARSED_RAW_VALUE <> VALUE_MW
+
+            THEN 1
+        END
+    ) AS NUMERIC_MISMATCHES,
+
+    COUNT(
+        CASE
+            WHEN PARSED_RAW_VALUE IS NOT NULL
+                AND VALUE_MW IS NULL
+            THEN 1
+        END
+    ) AS NUMERIC_RAW_WITH_MISSING_MW,
+
+    COUNT(
+        CASE
+            WHEN PARSED_RAW_VALUE IS NULL
+                AND VALUE_MW IS NOT NULL
+            THEN 1
+        END
+    ) AS UNPARSED_RAW_WITH_NUMERIC_MW
+
+FROM parsed
+
+GROUP BY
+    DATASET,
+    BALANCING_AUTHORITY,
+    HOUR_ENDING_UTC,
+    SOURCE_UNITS
+
+ORDER BY
+    DATASET,
+    BALANCING_AUTHORITY,
+    HOUR_ENDING_UTC,
+    SOURCE_UNITS;
+
+
+
+
+
+
+    -- Final source numeric consistency validation
+
+SELECT
+    COUNT(*) AS VALIDATED_GROUPS,
+
+    SUM(TOTAL_OBSERVATIONS)
+        AS TOTAL_OBSERVATIONS,
+
+    SUM(NUMERIC_RAW_VALUES)
+        AS NUMERIC_RAW_VALUES,
+
+    SUM(NORMALIZED_NUMERIC_VALUES)
+        AS NORMALIZED_NUMERIC_VALUES,
+
+    SUM(MATCHED_NUMERIC_VALUES)
+        AS MATCHED_NUMERIC_VALUES,
+
+    SUM(NUMERIC_MISMATCHES)
+        AS NUMERIC_MISMATCHES,
+
+    SUM(NUMERIC_RAW_WITH_MISSING_MW)
+        AS NUMERIC_RAW_WITH_MISSING_MW,
+
+    SUM(UNPARSED_RAW_WITH_NUMERIC_MW)
+        AS UNPARSED_RAW_WITH_NUMERIC_MW
+
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()));
+
+
+
+
+
+
+-- ============================================================
+-- MILESTONE 10
+-- STEP 10.2.9A
+-- CONSOLIDATED DEMAND BASELINE ELIGIBILITY
+-- ============================================================
+
+WITH authority_profile AS (
+
+    SELECT
+        BALANCING_AUTHORITY,
+
+        COUNT(*) AS TOTAL_HOURLY_RECORDS,
+
+        COUNT(DEMAND_MW)
+            AS AVAILABLE_DEMAND_RECORDS,
+
+        COUNT(*) - COUNT(DEMAND_MW)
+            AS MISSING_DEMAND_RECORDS
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+    WHERE TRANSFER_RUN_ID =
+        '7f1f9758b5f2473ca577c0727bf23eb2'
+
+    GROUP BY BALANCING_AUTHORITY
+
+),
+
+baseline_classification AS (
+
+    SELECT
+        *,
+
+        CASE
+            WHEN AVAILABLE_DEMAND_RECORDS = 0
+                THEN 'NO_DEMAND_DATA'
+
+            WHEN AVAILABLE_DEMAND_RECORDS < 30
+                THEN 'INSUFFICIENT_DEMAND_DATA'
+
+            ELSE 'BASELINE_ELIGIBLE'
+
+        END AS BASELINE_STATUS
+
+    FROM authority_profile
+
+)
+
+SELECT
+    BASELINE_STATUS,
+
+    COUNT(*) AS BALANCING_AUTHORITIES,
+
+    SUM(TOTAL_HOURLY_RECORDS)
+        AS TOTAL_HOURLY_RECORDS,
+
+    SUM(AVAILABLE_DEMAND_RECORDS)
+        AS AVAILABLE_DEMAND_RECORDS,
+
+    SUM(MISSING_DEMAND_RECORDS)
+        AS MISSING_DEMAND_RECORDS,
+
+    ROUND(
+        100.0 * SUM(AVAILABLE_DEMAND_RECORDS)
+        / NULLIF(SUM(TOTAL_HOURLY_RECORDS), 0),
+        4
+    ) AS DEMAND_COVERAGE_PCT
+
+FROM baseline_classification
+
+GROUP BY BASELINE_STATUS
+
+ORDER BY BALANCING_AUTHORITIES DESC;
+
+
+
+
+
+
+
+-- ============================================================
+-- MILESTONE 10
+-- STEP 10.2.9B
+-- CONSOLIDATED DEMAND QUALITY CLASSIFICATION
+-- ============================================================
+
+WITH demand_classification AS (
+
+    SELECT
+        BALANCING_AUTHORITY,
+        HOUR_ENDING_UTC,
+        DEMAND_MW,
+
+        CASE
+            WHEN DEMAND_MW IS NULL
+                THEN 'MISSING_DEMAND'
+
+            WHEN DEMAND_MW < 0
+                THEN 'NEGATIVE_DEMAND'
+
+            WHEN DEMAND_MW = 0
+                THEN 'ZERO_DEMAND'
+
+            ELSE 'POSITIVE_DEMAND'
+
+        END AS DEMAND_QUALITY_STATUS
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+    WHERE TRANSFER_RUN_ID =
+        '7f1f9758b5f2473ca577c0727bf23eb2'
+
+),
+
+quality_summary AS (
+
+    SELECT
+        DEMAND_QUALITY_STATUS,
+
+        COUNT(*) AS HOURLY_RECORDS,
+
+        COUNT(DISTINCT BALANCING_AUTHORITY)
+            AS BALANCING_AUTHORITIES,
+
+        MIN(DEMAND_MW) AS MIN_DEMAND_MW,
+
+        MAX(DEMAND_MW) AS MAX_DEMAND_MW
+
+    FROM demand_classification
+
+    GROUP BY DEMAND_QUALITY_STATUS
+
+)
+
+SELECT
+    DEMAND_QUALITY_STATUS,
+
+    HOURLY_RECORDS,
+
+    BALANCING_AUTHORITIES,
+
+    MIN_DEMAND_MW,
+
+    MAX_DEMAND_MW,
+
+    ROUND(
+        100.0 * HOURLY_RECORDS
+        / NULLIF(SUM(HOURLY_RECORDS) OVER (), 0),
+        4
+    ) AS RECORD_PERCENTAGE
+
+FROM quality_summary
+
+ORDER BY HOURLY_RECORDS DESC;
+
+
+
+
+
+-- ============================================================
+-- MILESTONE 10
+-- STEP 10.2.9C
+-- POSITIVE DEMAND BASELINE READINESS
+-- ============================================================
+
+WITH authority_profile AS (
+
+    SELECT
+        BALANCING_AUTHORITY,
+
+        COUNT(*) AS TOTAL_HOURLY_RECORDS,
+
+        COUNT(DEMAND_MW)
+            AS AVAILABLE_DEMAND_RECORDS,
+
+        COUNT(
+            CASE WHEN DEMAND_MW > 0
+                THEN 1 END
+        ) AS POSITIVE_DEMAND_RECORDS,
+
+        COUNT(
+            CASE WHEN DEMAND_MW = 0
+                THEN 1 END
+        ) AS ZERO_DEMAND_RECORDS,
+
+        COUNT(
+            CASE WHEN DEMAND_MW < 0
+                THEN 1 END
+        ) AS NEGATIVE_DEMAND_RECORDS,
+
+        PERCENTILE_CONT(0.25)
+            WITHIN GROUP (
+                ORDER BY CASE
+                    WHEN DEMAND_MW > 0
+                    THEN DEMAND_MW
+                END
+            ) AS Q1_DEMAND_MW,
+
+        PERCENTILE_CONT(0.50)
+            WITHIN GROUP (
+                ORDER BY CASE
+                    WHEN DEMAND_MW > 0
+                    THEN DEMAND_MW
+                END
+            ) AS MEDIAN_DEMAND_MW,
+
+        PERCENTILE_CONT(0.75)
+            WITHIN GROUP (
+                ORDER BY CASE
+                    WHEN DEMAND_MW > 0
+                    THEN DEMAND_MW
+                END
+            ) AS Q3_DEMAND_MW
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+    WHERE TRANSFER_RUN_ID =
+        '7f1f9758b5f2473ca577c0727bf23eb2'
+
+    GROUP BY BALANCING_AUTHORITY
+
+),
+
+baseline_statistics AS (
+
+    SELECT
+        *,
+
+        Q3_DEMAND_MW - Q1_DEMAND_MW
+            AS IQR_DEMAND_MW
+
+    FROM authority_profile
+
+),
+
+baseline_readiness AS (
+
+    SELECT
+        *,
+
+        CASE
+            WHEN AVAILABLE_DEMAND_RECORDS = 0
+                THEN 'NO_DEMAND_DATA'
+
+            WHEN POSITIVE_DEMAND_RECORDS = 0
+                THEN 'NO_POSITIVE_DEMAND'
+
+            WHEN POSITIVE_DEMAND_RECORDS < 30
+                THEN 'INSUFFICIENT_POSITIVE_DEMAND'
+
+            WHEN IQR_DEMAND_MW IS NULL
+                THEN 'BASELINE_STATISTICS_UNAVAILABLE'
+
+            WHEN IQR_DEMAND_MW = 0
+                THEN 'ZERO_IQR_BASELINE'
+
+            ELSE 'BASELINE_CANDIDATE_READY'
+
+        END AS BASELINE_READINESS_STATUS
+
+    FROM baseline_statistics
+
+)
+
+SELECT
+    BASELINE_READINESS_STATUS,
+
+    COUNT(*) AS BALANCING_AUTHORITIES,
+
+    SUM(TOTAL_HOURLY_RECORDS)
+        AS TOTAL_HOURLY_RECORDS,
+
+    SUM(AVAILABLE_DEMAND_RECORDS)
+        AS AVAILABLE_DEMAND_RECORDS,
+
+    SUM(POSITIVE_DEMAND_RECORDS)
+        AS POSITIVE_DEMAND_RECORDS,
+
+    SUM(ZERO_DEMAND_RECORDS)
+        AS ZERO_DEMAND_RECORDS,
+
+    SUM(NEGATIVE_DEMAND_RECORDS)
+        AS NEGATIVE_DEMAND_RECORDS,
+
+    ROUND(MIN(IQR_DEMAND_MW), 2)
+        AS MIN_IQR_MW,
+
+    ROUND(MAX(IQR_DEMAND_MW), 2)
+        AS MAX_IQR_MW
+
+FROM baseline_readiness
+
+GROUP BY BASELINE_READINESS_STATUS
+
+ORDER BY BALANCING_AUTHORITIES DESC;
+
+
+
+
+
+-- ============================================================
+-- MILESTONE 10
+-- STEP 10.2.9D
+-- FINAL POSITIVE DEMAND STATISTICAL PROFILING
+-- ============================================================
+
+WITH positive_demand AS (
+
+    SELECT
+        BALANCING_AUTHORITY,
+        HOUR_ENDING_UTC,
+        DEMAND_MW
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+    WHERE TRANSFER_RUN_ID =
+        '7f1f9758b5f2473ca577c0727bf23eb2'
+
+      AND DEMAND_MW > 0
+
+),
+
+authority_baseline AS (
+
+    SELECT
+        BALANCING_AUTHORITY,
+
+        COUNT(*) AS BASELINE_RECORDS,
+
+        PERCENTILE_CONT(0.25)
+            WITHIN GROUP (
+                ORDER BY DEMAND_MW
+            ) AS Q1_DEMAND_MW,
+
+        PERCENTILE_CONT(0.50)
+            WITHIN GROUP (
+                ORDER BY DEMAND_MW
+            ) AS MEDIAN_DEMAND_MW,
+
+        PERCENTILE_CONT(0.75)
+            WITHIN GROUP (
+                ORDER BY DEMAND_MW
+            ) AS Q3_DEMAND_MW
+
+    FROM positive_demand
+
+    GROUP BY BALANCING_AUTHORITY
+
+),
+
+baseline_iqr AS (
+
+    SELECT
+        *,
+
+        Q3_DEMAND_MW - Q1_DEMAND_MW
+            AS IQR_DEMAND_MW
+
+    FROM authority_baseline
+
+),
+
+baseline_boundaries AS (
+
+    SELECT
+        *,
+
+        Q1_DEMAND_MW - 1.5 * IQR_DEMAND_MW
+            AS LOWER_INNER_BOUND,
+
+        Q3_DEMAND_MW + 1.5 * IQR_DEMAND_MW
+            AS UPPER_INNER_BOUND,
+
+        Q1_DEMAND_MW - 3 * IQR_DEMAND_MW
+            AS LOWER_OUTER_BOUND,
+
+        Q3_DEMAND_MW + 3 * IQR_DEMAND_MW
+            AS UPPER_OUTER_BOUND
+
+    FROM baseline_iqr
+
+    WHERE BASELINE_RECORDS >= 30
+      AND IQR_DEMAND_MW > 0
+
+),
+
+classified_demand AS (
+
+    SELECT
+        d.BALANCING_AUTHORITY,
+        d.HOUR_ENDING_UTC,
+        d.DEMAND_MW,
+
+        CASE
+
+            WHEN b.BALANCING_AUTHORITY IS NULL
+                THEN 'BASELINE_UNAVAILABLE'
+
+            WHEN d.DEMAND_MW < b.LOWER_OUTER_BOUND
+                THEN 'EXTREME_LOWER_OUTLIER'
+
+            WHEN d.DEMAND_MW > b.UPPER_OUTER_BOUND
+                THEN 'EXTREME_UPPER_OUTLIER'
+
+            WHEN d.DEMAND_MW < b.LOWER_INNER_BOUND
+                THEN 'MODERATE_LOWER_OUTLIER'
+
+            WHEN d.DEMAND_MW > b.UPPER_INNER_BOUND
+                THEN 'MODERATE_UPPER_OUTLIER'
+
+            ELSE 'NORMAL_CANDIDATE'
+
+        END AS STATISTICAL_DEMAND_STATUS
+
+    FROM positive_demand d
+
+    LEFT JOIN baseline_boundaries b
+
+        ON d.BALANCING_AUTHORITY =
+           b.BALANCING_AUTHORITY
+
+)
+
+SELECT
+    STATISTICAL_DEMAND_STATUS,
+
+    COUNT(*) AS HOURLY_RECORDS,
+
+    COUNT(DISTINCT BALANCING_AUTHORITY)
+        AS BALANCING_AUTHORITIES,
+
+    MIN(DEMAND_MW)
+        AS MIN_DEMAND_MW,
+
+    MAX(DEMAND_MW)
+        AS MAX_DEMAND_MW,
+
+    ROUND(
+        100.0 * COUNT(*) /
+        NULLIF(SUM(COUNT(*)) OVER (), 0),
+        4
+    ) AS RECORD_PERCENTAGE
+
+FROM classified_demand
+
+GROUP BY STATISTICAL_DEMAND_STATUS
+
+ORDER BY HOURLY_RECORDS DESC;
+
+
+
+
+
+
+-- ============================================================
+-- MILESTONE 10
+-- STEP 10.2.10
+-- FINAL ANALYTICAL PROFILING RECONCILIATION
+-- ============================================================
+
+WITH hourly_data AS (
+
+    SELECT
+        BALANCING_AUTHORITY,
+        HOUR_ENDING_UTC,
+        DEMAND_MW,
+        DEMAND_FORECAST_MW,
+        WEATHER_OBSERVATION_COUNT
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+    WHERE TRANSFER_RUN_ID =
+        '7f1f9758b5f2473ca577c0727bf23eb2'
+
+),
+
+profiling_summary AS (
+
+    SELECT
+        COUNT(*) AS TOTAL_HOURLY_RECORDS,
+
+        COUNT(DISTINCT BALANCING_AUTHORITY)
+            AS TOTAL_BALANCING_AUTHORITIES,
+
+        COUNT(DEMAND_MW)
+            AS AVAILABLE_DEMAND_RECORDS,
+
+        COUNT_IF(DEMAND_MW IS NULL)
+            AS MISSING_DEMAND_RECORDS,
+
+        COUNT_IF(DEMAND_MW > 0)
+            AS POSITIVE_DEMAND_RECORDS,
+
+        COUNT_IF(DEMAND_MW = 0)
+            AS ZERO_DEMAND_RECORDS,
+
+        COUNT_IF(DEMAND_MW < 0)
+            AS NEGATIVE_DEMAND_RECORDS,
+
+        COUNT(DEMAND_FORECAST_MW)
+            AS AVAILABLE_FORECAST_RECORDS,
+
+        COUNT_IF(DEMAND_FORECAST_MW IS NULL)
+            AS MISSING_FORECAST_RECORDS,
+
+        COUNT_IF(WEATHER_OBSERVATION_COUNT > 0)
+            AS WEATHER_LINKED_RECORDS,
+
+        COUNT_IF(
+            COALESCE(WEATHER_OBSERVATION_COUNT, 0) = 0
+        ) AS WEATHER_UNLINKED_RECORDS
+
+    FROM hourly_data
+
+)
+
+SELECT
+    *,
+
+    TOTAL_HOURLY_RECORDS
+        - AVAILABLE_DEMAND_RECORDS
+        - MISSING_DEMAND_RECORDS
+        AS DEMAND_AVAILABILITY_DIFFERENCE,
+
+    AVAILABLE_DEMAND_RECORDS
+        - POSITIVE_DEMAND_RECORDS
+        - ZERO_DEMAND_RECORDS
+        - NEGATIVE_DEMAND_RECORDS
+        AS DEMAND_CLASSIFICATION_DIFFERENCE,
+
+    TOTAL_HOURLY_RECORDS
+        - AVAILABLE_FORECAST_RECORDS
+        - MISSING_FORECAST_RECORDS
+        AS FORECAST_RECONCILIATION_DIFFERENCE,
+
+    TOTAL_HOURLY_RECORDS
+        - WEATHER_LINKED_RECORDS
+        - WEATHER_UNLINKED_RECORDS
+        AS WEATHER_RECONCILIATION_DIFFERENCE,
+
+    CASE
+
+        WHEN TOTAL_HOURLY_RECORDS = 1067976
+
+         AND TOTAL_BALANCING_AUTHORITIES = 62
+
+         AND AVAILABLE_DEMAND_RECORDS = 928722
+
+         AND MISSING_DEMAND_RECORDS = 139254
+
+         AND POSITIVE_DEMAND_RECORDS = 928250
+
+         AND ZERO_DEMAND_RECORDS = 307
+
+         AND NEGATIVE_DEMAND_RECORDS = 165
+
+         AND WEATHER_LINKED_RECORDS = 1488
+
+         AND WEATHER_UNLINKED_RECORDS = 1066488
+
+         AND TOTAL_HOURLY_RECORDS =
+             AVAILABLE_DEMAND_RECORDS
+             + MISSING_DEMAND_RECORDS
+
+         AND AVAILABLE_DEMAND_RECORDS =
+             POSITIVE_DEMAND_RECORDS
+             + ZERO_DEMAND_RECORDS
+             + NEGATIVE_DEMAND_RECORDS
+
+         AND TOTAL_HOURLY_RECORDS =
+             AVAILABLE_FORECAST_RECORDS
+             + MISSING_FORECAST_RECORDS
+
+         AND TOTAL_HOURLY_RECORDS =
+             WEATHER_LINKED_RECORDS
+             + WEATHER_UNLINKED_RECORDS
+
+        THEN 'PASSED'
+
+        ELSE 'FAILED'
+
+    END AS PROFILING_RECONCILIATION_STATUS
+
+FROM profiling_summary;

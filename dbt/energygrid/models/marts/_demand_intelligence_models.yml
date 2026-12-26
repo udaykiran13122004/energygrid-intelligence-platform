@@ -1,0 +1,106 @@
+version: 2
+
+models:
+  - name: mart_daily_demand_intelligence
+    description: >
+      Daily electricity demand intelligence by balancing authority,
+      UTC calendar date, audited transfer and analytical rule version.
+      Includes coverage, observed demand, complete demand energy,
+      and deterministic peak-hour selection.
+
+    columns:
+      - name: DAILY_DEMAND_KEY
+        data_tests:
+          - unique
+          - not_null
+
+      - name: BALANCING_AUTHORITY_KEY
+        data_tests:
+          - not_null
+
+      - name: GRID_DATE_UTC
+        data_tests:
+          - not_null
+
+      - name: SOURCE_TRANSFER_RUN_ID
+        data_tests:
+          - not_null
+
+      - name: EXPECTED_HOURS
+        data_tests:
+          - not_null
+
+      - name: OBSERVED_HOURS
+        data_tests:
+          - not_null
+
+      - name: VALID_DEMAND_HOURS
+        data_tests:
+          - not_null
+
+      - name: IS_COMPLETE_DEMAND_DAY
+        data_tests:
+          - not_null
+
+      - name: DAILY_COVERAGE_STATUS
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - DUPLICATE_HOURLY_RECORDS
+                  - INCOMPLETE_TEMPORAL_COVERAGE
+                  - INCOMPLETE_VALID_DEMAND
+                  - COMPLETE_DEMAND_DAY
+
+  - name: mart_monthly_demand_intelligence
+    description: >
+      Monthly historical demand analytics aggregated from validated
+      daily demand intelligence. Monthly eligibility uses complete
+      temporal coverage and at least 95 percent positive demand
+      observations. Full energy totals require complete valid demand.
+
+    columns:
+      - name: MONTHLY_DEMAND_KEY
+        data_tests:
+          - unique
+          - not_null
+
+      - name: BALANCING_AUTHORITY_KEY
+        data_tests:
+          - not_null
+
+      - name: GRID_MONTH_UTC
+        data_tests:
+          - not_null
+
+      - name: SOURCE_TRANSFER_RUN_ID
+        data_tests:
+          - not_null
+
+      - name: EXPECTED_HOURS
+        data_tests:
+          - not_null
+
+      - name: OBSERVED_HOURS
+        data_tests:
+          - not_null
+
+      - name: VALID_DEMAND_HOURS
+        data_tests:
+          - not_null
+
+      - name: IS_MONTHLY_ANALYSIS_ELIGIBLE
+        data_tests:
+          - not_null
+
+      - name: MONTHLY_COVERAGE_STATUS
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - DUPLICATE_HOURLY_RECORDS
+                  - INCOMPLETE_TEMPORAL_COVERAGE
+                  - INSUFFICIENT_VALID_DEMAND
+                  - MONTHLY_ANALYSIS_ELIGIBLE

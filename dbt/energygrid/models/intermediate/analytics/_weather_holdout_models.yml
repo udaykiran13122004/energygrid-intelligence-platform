@@ -1,0 +1,53 @@
+version: 2
+
+models:
+  - name: int_weather_demand_holdout_predictions
+    description: >
+      Hourly retrospective demand estimates for the July 2024
+      chronological holdout period. Hourly baselines and cooling
+      sensitivity are fitted exclusively on training observations.
+      Concurrent observed weather is used during evaluation.
+
+    columns:
+      - name: HOLDOUT_PREDICTION_KEY
+        data_tests:
+          - unique
+          - not_null
+
+      - name: BALANCING_AUTHORITY_KEY
+        data_tests:
+          - not_null
+
+      - name: WEATHER_STATION_KEY
+        data_tests:
+          - not_null
+
+      - name: HOUR_KEY
+        data_tests:
+          - not_null
+
+      - name: ACTUAL_DEMAND_MW
+        data_tests:
+          - not_null
+
+      - name: HOLDOUT_CUTOFF_UTC
+        data_tests:
+          - not_null
+
+      - name: SOURCE_TRANSFER_RUN_ID
+        data_tests:
+          - not_null
+
+      - name: IS_MODEL_COMPARISON_ELIGIBLE
+        data_tests:
+          - not_null
+
+      - name: PREDICTION_STATUS
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - BASELINE_UNAVAILABLE
+                  - WEATHER_MODEL_UNAVAILABLE
+                  - COMPARISON_ELIGIBLE

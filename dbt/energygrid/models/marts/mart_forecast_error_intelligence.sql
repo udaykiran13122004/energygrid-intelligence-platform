@@ -1,0 +1,105 @@
+{{ config(
+    materialized='view',
+    tags=['milestone_10', 'operational_analytics']
+) }}
+
+WITH metrics AS (
+
+    SELECT
+
+        {{ energygrid_operational_scope_columns() }},
+
+        COUNT(*) AS OBSERVED_HOURS,
+
+        SUM(IFF(IS_ABSOLUTE_FORECAST_ERROR_ELIGIBLE, 1, 0))
+            AS ABSOLUTE_ELIGIBLE_HOURS,
+
+        SUM(IFF(IS_PERCENTAGE_FORECAST_ERROR_ELIGIBLE, 1, 0))
+            AS PERCENTAGE_ELIGIBLE_HOURS,
+
+        SUM(IFF(FORECAST_DIRECTION = 'UNDERFORECAST', 1, 0))
+            AS UNDERFORECAST_HOURS,
+
+        SUM(IFF(FORECAST_DIRECTION = 'OVERFORECAST', 1, 0))
+            AS OVERFORECAST_HOURS,
+
+        SUM(IFF(FORECAST_DIRECTION = 'EXACT_FORECAST', 1, 0))
+            AS EXACT_FORECAST_HOURS,
+
+        SUM(IFF(FORECAST_SEVERITY = 0, 1, 0))
+            AS ROUTINE_HOURS,
+
+        SUM(IFF(FORECAST_SEVERITY = 1, 1, 0))
+            AS SIGNIFICANT_HOURS,
+
+        SUM(IFF(FORECAST_SEVERITY = 2, 1, 0))
+            AS EXTREME_HOURS,
+
+        SUM(ABSOLUTE_FORECAST_ERROR_MW)
+            AS ABSOLUTE_ERROR_SUM_MW,
+
+        SUM(POWER(FORECAST_ERROR_MW, 2))
+            AS SQUARED_ERROR_SUM_MW2,
+
+        SUM(ABSOLUTE_PERCENTAGE_ERROR_PCT)
+            AS PERCENTAGE_ERROR_SUM,
+
+        SUM(FORECAST_BIAS_MW)
+            AS FORECAST_BIAS_SUM_MW,
+
+        SUM(
+            IFF(
+                IS_ABSOLUTE_FORECAST_ERROR_ELIGIBLE,
+                DEMAND_MW,
+                NULL
+            )
+        ) AS WAPE_DEMAND_DENOMINATOR,
+
+        MAX(ABSOLUTE_FORECAST_ERROR_MW)
+            AS MAX_ABSOLUTE_ERROR_MW
+
+    FROM {{ ref('fct_hourly_anomaly') }}
+
+    {{ energygrid_operational_grouping_sets() }}
+
+)
+
+SELECT
+
+    {{ energygrid_operational_scope_key() }}
+        AS OPERATIONAL_SCOPE_KEY,
+
+    *,
+
+    OBSERVED_HOURS - ABSOLUTE_ELIGIBLE_HOURS
+        AS EXCLUDED_ABSOLUTE_HOURS,
+
+    OBSERVED_HOURS - PERCENTAGE_ELIGIBLE_HOURS
+        AS EXCLUDED_PERCENTAGE_HOURS,
+
+    ABSOLUTE_ERROR_SUM_MW
+        / NULLIF(ABSOLUTE_ELIGIBLE_HOURS, 0)
+        AS MAE_MW,
+
+    SQRT(
+        SQUARED_ERROR_SUM_MW2
+        / NULLIF(ABSOLUTE_ELIGIBLE_HOURS, 0)
+    ) AS RMSE_MW,
+
+    PERCENTAGE_ERROR_SUM
+        / NULLIF(PERCENTAGE_ELIGIBLE_HOURS, 0)
+        AS MAPE_PCT,
+
+    100.0 * ABSOLUTE_ERROR_SUM_MW
+        / NULLIF(WAPE_DEMAND_DENOMINATOR, 0)
+        AS WAPE_PCT,
+
+    FORECAST_BIAS_SUM_MW
+        / NULLIF(ABSOLUTE_ELIGIBLE_HOURS, 0)
+        AS MEAN_FORECAST_BIAS_MW,
+
+    100.0 * (SIGNIFICANT_HOURS + EXTREME_HOURS)
+        / NULLIF(PERCENTAGE_ELIGIBLE_HOURS, 0)
+        AS FLAGGED_FORECAST_RATE_PCT
+
+FROM metrics

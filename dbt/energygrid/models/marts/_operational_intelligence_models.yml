@@ -1,0 +1,66 @@
+version: 2
+
+models:
+  - name: mart_forecast_error_intelligence
+    description: >
+      Forecast error metrics and severity distributions at
+      authority and combined-authority scopes across monthly
+      and complete historical periods. Forecast bias uses
+      forecast minus actual demand.
+
+    columns: &operational_columns
+      - name: OPERATIONAL_SCOPE_KEY
+        data_tests:
+          - unique
+          - not_null
+
+      - name: ANALYTICAL_SCOPE
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - ALL_AUTHORITIES
+                  - BALANCING_AUTHORITY
+
+      - name: PERIOD_SCOPE
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - ALL_TIME
+                  - MONTHLY
+
+      - name: SOURCE_TRANSFER_RUN_ID
+        data_tests:
+          - not_null
+
+      - name: OBSERVED_HOURS
+        data_tests:
+          - not_null
+
+      - name: SIGNIFICANT_HOURS
+        data_tests:
+          - not_null
+
+      - name: EXTREME_HOURS
+        data_tests:
+          - not_null
+
+  - name: mart_demand_ramp_intelligence
+    description: >
+      Demand ramp analytics using contiguous positive demand
+      observations and previously validated ramp severity rules.
+      Ramp changes describe reported demand movements.
+
+    columns: *operational_columns
+
+  - name: mart_grid_balance_intelligence
+    description: >
+      Reported supply-demand balance discrepancy analytics.
+      Primary balance uses generation minus interchange minus
+      demand. Alternative-sign matches are diagnostic metrics
+      and do not override the primary balance convention.
+
+    columns: *operational_columns

@@ -1,0 +1,644 @@
+-- ============================================================
+-- EnergyGrid Intelligence Platform
+-- Milestone 10: Grid Reliability Analytics
+-- ============================================================
+
+USE ROLE ENERGYGRID_DBT;
+
+USE SECONDARY ROLES NONE;
+
+USE WAREHOUSE ENERGYGRID_WH;
+
+USE DATABASE ENERGYGRID;
+
+USE SCHEMA DBT_DEV_CORE;
+
+ALTER SESSION SET TIMEZONE = 'UTC';
+
+
+-- ============================================================
+-- 10.9.1 Grid Reliability Schema Preflight
+-- ============================================================
+
+SELECT
+    COLUMN_NAME,
+    DATA_TYPE
+
+FROM ENERGYGRID.INFORMATION_SCHEMA.COLUMNS
+
+WHERE TABLE_SCHEMA = 'DBT_DEV_CORE'
+
+    AND TABLE_NAME = 'FCT_HOURLY_ANALYTICS'
+
+    AND (
+        COLUMN_NAME LIKE '%GENERATION%'
+        OR COLUMN_NAME LIKE '%INTERCHANGE%'
+        OR COLUMN_NAME LIKE '%BALANCE%'
+        OR COLUMN_NAME LIKE '%RELIABILITY%'
+        OR COLUMN_NAME LIKE '%RESIDUAL%'
+        OR COLUMN_NAME LIKE '%STATUS%'
+        OR COLUMN_NAME = 'DEMAND_MW'
+    )
+
+ORDER BY ORDINAL_POSITION;
+
+
+
+
+
+
+-- ============================================================
+-- 10.9.2 Supply-Demand Balance and Interchange Validation
+-- ============================================================
+
+WITH GRID_INPUT AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+        HOUR_ENDING_UTC,
+
+        DEMAND_MW,
+        REGIONAL_NET_GENERATION_MW,
+        TOTAL_INTERCHANGE_MW,
+
+        IFF(
+            DEMAND_MW IS NOT NULL
+            AND REGIONAL_NET_GENERATION_MW IS NOT NULL
+            AND TOTAL_INTERCHANGE_MW IS NOT NULL,
+            TRUE,
+            FALSE
+        ) AS HAS_COMPLETE_COMPONENTS,
+
+        IFF(
+            DEMAND_MW > 0
+            AND REGIONAL_NET_GENERATION_MW IS NOT NULL
+            AND TOTAL_INTERCHANGE_MW IS NOT NULL,
+            TRUE,
+            FALSE
+        ) AS IS_BALANCE_CANDIDATE
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+),
+
+BALANCE_METRICS AS (
+
+    SELECT
+        *,
+
+        CASE
+            WHEN IS_BALANCE_CANDIDATE
+
+            THEN REGIONAL_NET_GENERATION_MW
+                - TOTAL_INTERCHANGE_MW
+                - DEMAND_MW
+
+        END AS EIA_BALANCE_RESIDUAL_MW,
+
+        CASE
+            WHEN IS_BALANCE_CANDIDATE
+
+            THEN REGIONAL_NET_GENERATION_MW
+                + TOTAL_INTERCHANGE_MW
+                - DEMAND_MW
+
+        END AS ALTERNATIVE_RESIDUAL_MW
+
+    FROM GRID_INPUT
+
+),
+
+VALIDATION AS (
+
+    SELECT
+        COUNT(*) AS TOTAL_RECORDS,
+
+        COUNT(DISTINCT BALANCING_AUTHORITY_KEY)
+            AS BALANCING_AUTHORITIES,
+
+        COALESCE(COUNT_IF(
+            HAS_COMPLETE_COMPONENTS
+        ), 0) AS COMPLETE_COMPONENT_RECORDS,
+
+        COALESCE(COUNT_IF(
+            NOT HAS_COMPLETE_COMPONENTS
+        ), 0) AS MISSING_COMPONENT_RECORDS,
+
+        COALESCE(COUNT_IF(
+            HAS_COMPLETE_COMPONENTS
+            AND DEMAND_MW <= 0
+        ), 0) AS NON_POSITIVE_DEMAND_RECORDS,
+
+        COALESCE(COUNT_IF(
+            IS_BALANCE_CANDIDATE
+        ), 0) AS BALANCE_CANDIDATES,
+
+        COALESCE(COUNT_IF(
+            EIA_BALANCE_RESIDUAL_MW = 0
+        ), 0) AS EIA_EXACT_BALANCES,
+
+        COALESCE(COUNT_IF(
+            ALTERNATIVE_RESIDUAL_MW = 0
+        ), 0) AS ALTERNATIVE_EXACT_BALANCES,
+
+        ROUND(
+            AVG(ABS(EIA_BALANCE_RESIDUAL_MW)),
+            3
+        ) AS EIA_MEAN_ABSOLUTE_RESIDUAL_MW,
+
+        ROUND(
+            AVG(ABS(ALTERNATIVE_RESIDUAL_MW)),
+            3
+        ) AS ALTERNATIVE_MEAN_ABSOLUTE_RESIDUAL_MW,
+
+        PERCENTILE_CONT(0.50)
+            WITHIN GROUP (
+                ORDER BY ABS(EIA_BALANCE_RESIDUAL_MW)
+            ) AS EIA_MEDIAN_ABSOLUTE_RESIDUAL_MW,
+
+        PERCENTILE_CONT(0.50)
+            WITHIN GROUP (
+                ORDER BY ABS(ALTERNATIVE_RESIDUAL_MW)
+            ) AS ALTERNATIVE_MEDIAN_ABSOLUTE_RESIDUAL_MW
+
+    FROM BALANCE_METRICS
+
+)
+
+SELECT
+    IFF(
+        TOTAL_RECORDS = 1067976
+
+        AND BALANCING_AUTHORITIES = 62
+
+        AND COMPLETE_COMPONENT_RECORDS
+            + MISSING_COMPONENT_RECORDS
+            = TOTAL_RECORDS
+
+        AND BALANCE_CANDIDATES
+            + NON_POSITIVE_DEMAND_RECORDS
+            = COMPLETE_COMPONENT_RECORDS
+
+        AND BALANCE_CANDIDATES > 0,
+
+        'PASSED',
+        'FAILED'
+
+    ) AS RECONCILIATION_STATUS,
+
+    TOTAL_RECORDS,
+    BALANCE_CANDIDATES,
+
+    EIA_EXACT_BALANCES,
+    ALTERNATIVE_EXACT_BALANCES,
+
+    EIA_MEAN_ABSOLUTE_RESIDUAL_MW,
+    ALTERNATIVE_MEAN_ABSOLUTE_RESIDUAL_MW,
+
+    EIA_MEDIAN_ABSOLUTE_RESIDUAL_MW,
+    ALTERNATIVE_MEDIAN_ABSOLUTE_RESIDUAL_MW,
+
+    COMPLETE_COMPONENT_RECORDS,
+    MISSING_COMPONENT_RECORDS,
+    NON_POSITIVE_DEMAND_RECORDS,
+
+    BALANCING_AUTHORITIES
+
+FROM VALIDATION;
+
+
+
+
+
+
+-- ============================================================
+-- 10.9.3 Grid Balance Discrepancy Classification
+-- ============================================================
+
+WITH GRID_INPUT AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+        HOUR_ENDING_UTC,
+
+        DEMAND_MW,
+        REGIONAL_NET_GENERATION_MW,
+        TOTAL_INTERCHANGE_MW,
+
+        IFF(
+            DEMAND_MW IS NOT NULL
+            AND REGIONAL_NET_GENERATION_MW IS NOT NULL
+            AND TOTAL_INTERCHANGE_MW IS NOT NULL,
+            TRUE,
+            FALSE
+        ) AS HAS_COMPLETE_COMPONENTS,
+
+        IFF(
+            DEMAND_MW > 0
+            AND REGIONAL_NET_GENERATION_MW IS NOT NULL
+            AND TOTAL_INTERCHANGE_MW IS NOT NULL,
+            TRUE,
+            FALSE
+        ) AS IS_BALANCE_CANDIDATE
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+),
+
+BALANCE_FEATURES AS (
+
+    SELECT
+        *,
+
+        CASE
+            WHEN IS_BALANCE_CANDIDATE
+
+            THEN REGIONAL_NET_GENERATION_MW
+                - TOTAL_INTERCHANGE_MW
+
+        END AS ESTIMATED_SUPPLY_MW,
+
+        CASE
+            WHEN IS_BALANCE_CANDIDATE
+
+            THEN REGIONAL_NET_GENERATION_MW
+                - TOTAL_INTERCHANGE_MW
+                - DEMAND_MW
+
+        END AS BALANCE_RESIDUAL_MW
+
+    FROM GRID_INPUT
+
+),
+
+DISCREPANCY_FEATURES AS (
+
+    SELECT
+        *,
+
+        ABS(BALANCE_RESIDUAL_MW)
+            AS ABSOLUTE_RESIDUAL_MW,
+
+        CASE
+            WHEN IS_BALANCE_CANDIDATE
+
+            THEN 100.0 * ABS(BALANCE_RESIDUAL_MW)
+                / NULLIF(DEMAND_MW, 0)
+
+        END AS ABSOLUTE_RESIDUAL_PCT
+
+    FROM BALANCE_FEATURES
+
+),
+
+CLASSIFIED AS (
+
+    SELECT
+        *,
+
+        CASE
+            WHEN NOT IS_BALANCE_CANDIDATE
+                THEN 'NOT_ELIGIBLE'
+
+            WHEN BALANCE_RESIDUAL_MW > 0
+                THEN 'SUPPLY_ABOVE_REPORTED_DEMAND'
+
+            WHEN BALANCE_RESIDUAL_MW < 0
+                THEN 'SUPPLY_BELOW_REPORTED_DEMAND'
+
+            ELSE 'EXACT_BALANCE'
+
+        END AS BALANCE_DIRECTION,
+
+        CASE
+            WHEN NOT HAS_COMPLETE_COMPONENTS
+                THEN 'MISSING_COMPONENTS'
+
+            WHEN DEMAND_MW <= 0
+                THEN 'NON_POSITIVE_DEMAND'
+
+            WHEN ABSOLUTE_RESIDUAL_MW = 0
+                THEN 'EXACT_BALANCE'
+
+            WHEN ABSOLUTE_RESIDUAL_MW <= 1
+                THEN 'SMALL_RESIDUAL'
+
+            WHEN ABSOLUTE_RESIDUAL_MW >= 500
+
+                AND ABSOLUTE_RESIDUAL_MW >=
+                    0.20 * DEMAND_MW
+
+                THEN 'EXTREME_DISCREPANCY'
+
+            WHEN ABSOLUTE_RESIDUAL_MW >= 100
+
+                AND ABSOLUTE_RESIDUAL_MW >=
+                    0.05 * DEMAND_MW
+
+                THEN 'MATERIAL_DISCREPANCY'
+
+            ELSE 'MINOR_DISCREPANCY'
+
+        END AS BALANCE_CLASSIFICATION
+
+    FROM DISCREPANCY_FEATURES
+
+),
+
+BALANCE_SUMMARY AS (
+
+    SELECT
+        BALANCE_CLASSIFICATION,
+        BALANCE_DIRECTION,
+
+        COUNT(*) AS HOURLY_RECORDS,
+
+        COUNT(BALANCE_RESIDUAL_MW)
+            AS ELIGIBLE_RECORDS,
+
+        COUNT(DISTINCT BALANCING_AUTHORITY_KEY)
+            AS BALANCING_AUTHORITIES,
+
+        ROUND(AVG(ABSOLUTE_RESIDUAL_MW), 3)
+            AS AVG_ABSOLUTE_RESIDUAL_MW,
+
+        MAX(ABSOLUTE_RESIDUAL_MW)
+            AS MAX_ABSOLUTE_RESIDUAL_MW,
+
+        ROUND(
+            MAX(ABSOLUTE_RESIDUAL_PCT),
+            4
+        ) AS MAX_ABSOLUTE_RESIDUAL_PCT
+
+    FROM CLASSIFIED
+
+    GROUP BY
+        BALANCE_CLASSIFICATION,
+        BALANCE_DIRECTION
+
+)
+
+SELECT
+
+    IFF(
+        SUM(HOURLY_RECORDS) OVER () = 1067976
+
+        AND SUM(ELIGIBLE_RECORDS) OVER () = 925956
+
+        AND SUM(IFF(
+            BALANCE_CLASSIFICATION = 'EXACT_BALANCE',
+            HOURLY_RECORDS,
+            0
+        )) OVER () = 690503
+
+        AND SUM(IFF(
+            BALANCE_CLASSIFICATION IN (
+                'MISSING_COMPONENTS',
+                'NON_POSITIVE_DEMAND'
+            ),
+            HOURLY_RECORDS,
+            0
+        )) OVER () = 142020,
+
+        'PASSED',
+        'FAILED'
+
+    ) AS RECONCILIATION_STATUS,
+
+    BALANCE_CLASSIFICATION,
+    BALANCE_DIRECTION,
+
+    HOURLY_RECORDS,
+    ELIGIBLE_RECORDS,
+    BALANCING_AUTHORITIES,
+
+    AVG_ABSOLUTE_RESIDUAL_MW,
+    MAX_ABSOLUTE_RESIDUAL_MW,
+    MAX_ABSOLUTE_RESIDUAL_PCT,
+
+    ROUND(
+        100.0 * HOURLY_RECORDS
+        / NULLIF(SUM(HOURLY_RECORDS) OVER (), 0),
+        4
+    ) AS RECORD_PERCENTAGE
+
+FROM BALANCE_SUMMARY
+
+ORDER BY
+
+    CASE BALANCE_CLASSIFICATION
+
+        WHEN 'EXTREME_DISCREPANCY' THEN 1
+
+        WHEN 'MATERIAL_DISCREPANCY' THEN 2
+
+        WHEN 'MINOR_DISCREPANCY' THEN 3
+
+        WHEN 'SMALL_RESIDUAL' THEN 4
+
+        WHEN 'EXACT_BALANCE' THEN 5
+
+        ELSE 6
+
+    END,
+
+    BALANCE_DIRECTION;
+
+
+
+
+
+
+
+    -- ============================================================
+-- 10.9.4 Grid Reliability Indicator Reconciliation
+-- Global and balancing authority analytical grain
+-- ============================================================
+
+WITH GRID_INPUT AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+
+        DEMAND_MW,
+
+        CASE
+            WHEN DEMAND_MW > 0
+             AND REGIONAL_NET_GENERATION_MW IS NOT NULL
+             AND TOTAL_INTERCHANGE_MW IS NOT NULL
+
+            THEN REGIONAL_NET_GENERATION_MW
+                - TOTAL_INTERCHANGE_MW
+                - DEMAND_MW
+
+        END AS BALANCE_RESIDUAL_MW
+
+    FROM ENERGYGRID.DBT_DEV_CORE.FCT_HOURLY_ANALYTICS
+
+),
+
+INDEPENDENT_FLAGS AS (
+
+    SELECT
+        *,
+
+        IFF(
+            ABS(BALANCE_RESIDUAL_MW) >= 100
+            AND ABS(BALANCE_RESIDUAL_MW) >=
+                0.05 * DEMAND_MW,
+            TRUE,
+            FALSE
+        ) AS MATERIAL_OR_EXTREME,
+
+        IFF(
+            ABS(BALANCE_RESIDUAL_MW) >= 500
+            AND ABS(BALANCE_RESIDUAL_MW) >=
+                0.20 * DEMAND_MW,
+            TRUE,
+            FALSE
+        ) AS IS_EXTREME
+
+    FROM GRID_INPUT
+
+),
+
+AGGREGATES AS (
+
+    SELECT
+        GROUPING(BALANCING_AUTHORITY_KEY)
+            AS IS_GLOBAL,
+
+        BALANCING_AUTHORITY_KEY,
+
+        COUNT(*) AS OBSERVED_HOURS,
+
+        COUNT(BALANCE_RESIDUAL_MW)
+            AS ELIGIBLE_HOURS,
+
+        COALESCE(COUNT_IF(
+            BALANCE_RESIDUAL_MW IS NULL
+        ), 0) AS INELIGIBLE_HOURS,
+
+        COALESCE(COUNT_IF(
+            BALANCE_RESIDUAL_MW = 0
+        ), 0) AS EXACT_BALANCE_HOURS,
+
+        COALESCE(COUNT_IF(
+            MATERIAL_OR_EXTREME
+        ), 0) AS FLAGGED_HOURS,
+
+        COALESCE(COUNT_IF(
+            IS_EXTREME
+        ), 0) AS EXTREME_HOURS,
+
+        COALESCE(COUNT_IF(
+            MATERIAL_OR_EXTREME
+            AND BALANCE_RESIDUAL_MW > 0
+        ), 0) AS FLAGGED_ABOVE_DEMAND_HOURS,
+
+        COALESCE(COUNT_IF(
+            MATERIAL_OR_EXTREME
+            AND BALANCE_RESIDUAL_MW < 0
+        ), 0) AS FLAGGED_BELOW_DEMAND_HOURS,
+
+        ROUND(AVG(
+            ABS(BALANCE_RESIDUAL_MW)
+        ), 3) AS MEAN_ABSOLUTE_RESIDUAL_MW,
+
+        MAX(ABS(BALANCE_RESIDUAL_MW))
+            AS MAX_ABSOLUTE_RESIDUAL_MW
+
+    FROM INDEPENDENT_FLAGS
+
+    GROUP BY GROUPING SETS (
+        (BALANCING_AUTHORITY_KEY),
+        ()
+    )
+
+)
+
+SELECT
+
+    IFF(
+        MAX(IFF(
+            IS_GLOBAL = 1
+
+            AND OBSERVED_HOURS = 1067976
+
+            AND ELIGIBLE_HOURS = 925956
+
+            AND INELIGIBLE_HOURS = 142020
+
+            AND EXACT_BALANCE_HOURS = 690503
+
+            AND FLAGGED_HOURS = 22449
+
+            AND EXTREME_HOURS = 13259
+
+            AND FLAGGED_ABOVE_DEMAND_HOURS = 3497
+
+            AND FLAGGED_BELOW_DEMAND_HOURS = 18952,
+
+            1,
+            0
+
+        )) OVER () = 1
+
+        AND COUNT(*) OVER () = 63,
+
+        'PASSED',
+        'FAILED'
+
+    ) AS FINAL_STATUS,
+
+    IFF(
+        IS_GLOBAL = 1,
+        'ALL_AUTHORITIES',
+        'BALANCING_AUTHORITY'
+    ) AS ANALYTICAL_SCOPE,
+
+    BALANCING_AUTHORITY_KEY,
+
+    OBSERVED_HOURS,
+    ELIGIBLE_HOURS,
+    INELIGIBLE_HOURS,
+    EXACT_BALANCE_HOURS,
+
+    FLAGGED_HOURS - EXTREME_HOURS
+        AS MATERIAL_HOURS,
+
+    EXTREME_HOURS,
+    FLAGGED_HOURS,
+
+    ROUND(
+        100.0 * ELIGIBLE_HOURS
+        / NULLIF(OBSERVED_HOURS, 0),
+        4
+    ) AS DATA_COVERAGE_PCT,
+
+    ROUND(
+        100.0 * EXACT_BALANCE_HOURS
+        / NULLIF(ELIGIBLE_HOURS, 0),
+        4
+    ) AS EXACT_BALANCE_PCT,
+
+    ROUND(
+        100.0 * FLAGGED_HOURS
+        / NULLIF(ELIGIBLE_HOURS, 0),
+        4
+    ) AS FLAGGED_DISCREPANCY_PCT,
+
+    FLAGGED_ABOVE_DEMAND_HOURS,
+    FLAGGED_BELOW_DEMAND_HOURS,
+
+    MEAN_ABSOLUTE_RESIDUAL_MW,
+    MAX_ABSOLUTE_RESIDUAL_MW
+
+FROM AGGREGATES
+
+ORDER BY
+    IS_GLOBAL DESC,
+    ELIGIBLE_HOURS DESC,
+    BALANCING_AUTHORITY_KEY;

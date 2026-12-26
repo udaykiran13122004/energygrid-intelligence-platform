@@ -1,0 +1,123 @@
+version: 2
+
+models:
+  - name: fct_hourly_anomaly
+
+    description: >
+      Materialized unified hourly analytical anomaly fact.
+      Preserves every source balancing-authority hourly record
+      together with four anomaly signals, evaluation eligibility,
+      quality context, weather context, analytical priority,
+      deterministic identifiers and source lineage.
+      Anomaly flags represent investigation indicators rather
+      than confirmed electricity outages or emergencies.
+
+    columns:
+
+      - name: HOURLY_ANOMALY_KEY
+        description: Deterministic SHA-256 key incorporating analytical rule versions.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: BALANCING_AUTHORITY_KEY
+        description: Balancing authority surrogate key.
+        data_tests:
+          - not_null
+
+      - name: HOUR_KEY
+        description: UTC observation hour surrogate key.
+        data_tests:
+          - not_null
+
+      - name: ELIGIBLE_SIGNAL_COUNT
+        description: Number of signals eligible for evaluation.
+        data_tests:
+          - not_null
+
+      - name: FLAGGED_SIGNAL_COUNT
+        description: Number of moderate, significant or extreme signals.
+        data_tests:
+          - not_null
+
+      - name: EXTREME_SIGNAL_COUNT
+        description: Number of extreme severity signals.
+        data_tests:
+          - not_null
+
+      - name: MAXIMUM_SIGNAL_SEVERITY
+        description: Maximum evaluated severity, null when no signal is eligible.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2]
+                quote: false
+
+      - name: SIGNAL_BITMASK
+        description: Binary weighted identifier of flagged signal combinations.
+        data_tests:
+          - not_null
+
+      - name: SIGNAL_COMBINATION
+        description: Human-readable list of flagged signals.
+        data_tests:
+          - not_null
+
+      - name: SIGNAL_COVERAGE_PCT
+        description: Percentage of the four signals eligible for evaluation.
+        data_tests:
+          - not_null
+
+      - name: SIGNAL_COVERAGE_STATUS
+        description: Full, partial or unavailable analytical coverage.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - FULL_COVERAGE
+                  - PARTIAL_COVERAGE
+                  - NOT_EVALUATED
+
+      - name: ANOMALY_PRIORITY
+        description: Project-specific analytical investigation priority.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - P1_EXTREME
+                  - P2_SIGNIFICANT
+                  - P3_NORMAL
+                  - P4_PARTIAL_COVERAGE
+                  - NOT_EVALUATED
+
+      - name: IS_ANOMALOUS_HOUR
+        description: True when at least one signal is flagged.
+        data_tests:
+          - not_null
+
+      - name: IS_EXTREME_ANOMALY
+        description: True when at least one signal has extreme severity.
+        data_tests:
+          - not_null
+
+      - name: IS_MULTI_SIGNAL_ANOMALY
+        description: True when two or more signals are flagged.
+        data_tests:
+          - not_null
+
+      - name: IS_ALL_SIGNAL_ANOMALY
+        description: True when all four anomaly signals are flagged.
+        data_tests:
+          - not_null
+
+      - name: SOURCE_TRANSFER_RUN_ID
+        description: Validated source warehouse transfer identifier.
+        data_tests:
+          - not_null
+
+      - name: UNIFIED_RULE_VERSION
+        description: Version of unified severity and priority rules.
+        data_tests:
+          - not_null

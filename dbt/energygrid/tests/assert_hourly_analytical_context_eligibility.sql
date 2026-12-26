@@ -1,0 +1,191 @@
+{{ config(
+    tags=['milestone_10', 'analytical_context']
+) }}
+
+WITH source_hours AS (
+
+    SELECT
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+        HOUR_ENDING_UTC,
+
+        DEMAND_MW,
+        DEMAND_FORECAST_MW,
+        REGIONAL_NET_GENERATION_MW,
+        TOTAL_INTERCHANGE_MW,
+        WEATHER_STATION_KEY,
+
+        LAG(DEMAND_MW) OVER (
+
+            PARTITION BY BALANCING_AUTHORITY_KEY
+
+            ORDER BY HOUR_ENDING_UTC
+
+        ) AS PREVIOUS_DEMAND_MW,
+
+        LAG(HOUR_ENDING_UTC) OVER (
+
+            PARTITION BY BALANCING_AUTHORITY_KEY
+
+            ORDER BY HOUR_ENDING_UTC
+
+        ) AS PREVIOUS_HOUR_ENDING_UTC
+
+    FROM {{ ref('fct_hourly_analytics') }}
+
+),
+
+expected_weather AS (
+
+    SELECT DISTINCT
+
+        BALANCING_AUTHORITY_KEY,
+        HOUR_KEY,
+        WEATHER_STATION_KEY
+
+    FROM {{ ref('fct_weather_hourly') }}
+
+    WHERE AVG_TEMPERATURE_C IS NOT NULL
+
+),
+
+expected_eligibility AS (
+
+    SELECT
+
+        h.BALANCING_AUTHORITY_KEY,
+        h.HOUR_KEY,
+
+        COALESCE(
+            h.DEMAND_MW > 0,
+            FALSE
+        ) AS EXPECTED_DEMAND_ELIGIBLE,
+
+        COALESCE(
+
+            h.DEMAND_MW >= 0
+
+            AND h.DEMAND_FORECAST_MW >= 0,
+
+            FALSE
+
+        ) AS EXPECTED_ABSOLUTE_ERROR_ELIGIBLE,
+
+        COALESCE(
+
+            h.DEMAND_MW > 0
+
+            AND h.DEMAND_FORECAST_MW >= 0,
+
+            FALSE
+
+        ) AS EXPECTED_PERCENTAGE_ERROR_ELIGIBLE,
+
+        COALESCE(
+
+            h.DEMAND_MW > 0
+
+            AND h.PREVIOUS_DEMAND_MW > 0
+
+            AND h.PREVIOUS_HOUR_ENDING_UTC =
+                DATEADD(
+                    HOUR,
+                    -1,
+                    h.HOUR_ENDING_UTC
+                ),
+
+            FALSE
+
+        ) AS EXPECTED_RAMP_ELIGIBLE,
+
+        COALESCE(
+
+            h.DEMAND_MW > 0
+
+            AND h.REGIONAL_NET_GENERATION_MW
+                IS NOT NULL
+
+            AND h.TOTAL_INTERCHANGE_MW
+                IS NOT NULL,
+
+            FALSE
+
+        ) AS EXPECTED_GRID_ELIGIBLE,
+
+        COALESCE(
+
+            h.DEMAND_MW > 0
+
+            AND w.HOUR_KEY IS NOT NULL,
+
+            FALSE
+
+        ) AS EXPECTED_WEATHER_ELIGIBLE
+
+    FROM source_hours h
+
+    LEFT JOIN expected_weather w
+
+        ON h.BALANCING_AUTHORITY_KEY =
+            w.BALANCING_AUTHORITY_KEY
+
+        AND h.HOUR_KEY = w.HOUR_KEY
+
+        AND h.WEATHER_STATION_KEY =
+            w.WEATHER_STATION_KEY
+
+)
+
+SELECT
+
+    a.BALANCING_AUTHORITY_KEY,
+    a.HOUR_KEY,
+
+    a.IS_DEMAND_ELIGIBLE,
+    e.EXPECTED_DEMAND_ELIGIBLE,
+
+    a.IS_ABSOLUTE_FORECAST_ERROR_ELIGIBLE,
+    e.EXPECTED_ABSOLUTE_ERROR_ELIGIBLE,
+
+    a.IS_PERCENTAGE_FORECAST_ERROR_ELIGIBLE,
+    e.EXPECTED_PERCENTAGE_ERROR_ELIGIBLE,
+
+    a.IS_RAMP_ELIGIBLE,
+    e.EXPECTED_RAMP_ELIGIBLE,
+
+    a.IS_GRID_BALANCE_ELIGIBLE,
+    e.EXPECTED_GRID_ELIGIBLE,
+
+    a.IS_WEATHER_DEMAND_ELIGIBLE,
+    e.EXPECTED_WEATHER_ELIGIBLE
+
+FROM expected_eligibility e
+
+INNER JOIN {{ ref('int_hourly_analytical_context') }} a
+
+    ON e.BALANCING_AUTHORITY_KEY =
+        a.BALANCING_AUTHORITY_KEY
+
+    AND e.HOUR_KEY = a.HOUR_KEY
+
+WHERE
+
+    a.IS_DEMAND_ELIGIBLE IS DISTINCT FROM
+        e.EXPECTED_DEMAND_ELIGIBLE
+
+    OR a.IS_ABSOLUTE_FORECAST_ERROR_ELIGIBLE
+        IS DISTINCT FROM
+        e.EXPECTED_ABSOLUTE_ERROR_ELIGIBLE
+
+    OR a.IS_PERCENTAGE_FORECAST_ERROR_ELIGIBLE
+        IS DISTINCT FROM
+        e.EXPECTED_PERCENTAGE_ERROR_ELIGIBLE
+
+    OR a.IS_RAMP_ELIGIBLE IS DISTINCT FROM
+        e.EXPECTED_RAMP_ELIGIBLE
+
+    OR a.IS_GRID_BALANCE_ELIGIBLE IS DISTINCT FROM
+        e.EXPECTED_GRID_ELIGIBLE
+
+    OR a.IS_WEATHER_DEMAND_ELIGIBLE IS DISTINCT FROM
+        e.EXPECTED_WEATHER_ELIGIBLE
