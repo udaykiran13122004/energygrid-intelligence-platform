@@ -1,2 +1,4 @@
 azure-storage-blob==12.30.3
 confluent-kafka==2.16.2
+
+psycopg[binary]==3.3.11

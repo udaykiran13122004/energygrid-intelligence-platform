@@ -39,6 +39,7 @@ investigation reports for energy analysts.
 - Milestone 8: Snowflake Analytical Warehouse — Completed
 - Milestone 9: dbt Transformation Platform — Completed
 - Milestone 10: Energy Demand and Anomaly Analytics — Validated
+- Milestone 11: Production-Oriented Orchestration — Validated
 
 ## Documentation
 
@@ -54,6 +55,8 @@ investigation reports for energy analysts.
 - [Snowflake Analytical Warehouse](docs/snowflake_milestone_8.md)
 - [dbt Transformation Platform](docs/milestone_9_dbt_transformations.md)
 - [Energy Demand and Anomaly Analytics](docs/milestone_10_energy_demand_anomaly_analytics.md)
+
+- [Milestone 11 - Production-Oriented Orchestration](docs/milestone_11_production_orchestration.md)
 
 ## Development Scope
 
@@ -314,3 +317,52 @@ disabled. Results are workload-specific.
 [Milestone 10 - Energy Demand and Anomaly Analytics](docs/milestone_10_energy_demand_anomaly_analytics.md)
 
 [Archived Snowflake Analytical SQL](sql/snowflake/milestone_10)
+## Milestone 11 - Production-Oriented Orchestration
+
+Implemented a locally validated orchestration and operational
+tracking foundation using Apache Airflow, PostgreSQL,
+Snowflake, dbt and Azurite.
+
+### Engineering Capabilities
+
+- Dedicated Airflow metadata and operational databases.
+- Transactional pipeline and task lifecycle management.
+- Idempotent operational run registration.
+- Sequential task attempt and retry protection.
+- Operational audit events and quality gate enforcement.
+- Run-isolated historical ingestion and storage.
+- SHA-256 artifact integrity verification.
+- Audited Snowflake and dbt transformation execution.
+- Controlled interruption and failure reconciliation.
+- UTC execution windows and bounded historical backfill.
+- Scheduled operational health checks.
+
+### Verified Engineering Results
+
+| Validation | Result |
+|---|---:|
+| Python regression tests | 330/330 passed |
+| dbt build operations | 487/487 passed |
+| dbt data quality tests | 441/441 passed |
+| Regular Airflow DAG runs | 6/6 successful |
+| Regular Airflow tasks | 25/25 successful |
+| Historical source records | 1,216 |
+| Existing Snowflake transfer records | 10,285,330 |
+| Registered historical artifacts | 40 |
+| Registered dbt artifacts | 4 |
+| Controlled recovery drills | 1 verified |
+| Airflow DAG import errors | 0 |
+
+Historical pilot ingestion uses isolated local Azurite storage.
+The dbt workflow transforms a previously reconciled Snowflake
+transfer.
+
+The daily health-check schedule remains paused. The intentional
+recovery drill preserves its failed execution history.
+Native Airflow backfill, distributed worker recovery and
+end-to-end promotion of new historical data into Snowflake
+remain subsequent integration work.
+
+### Technical Documentation
+
+[Milestone 11 - Production-Oriented Orchestration](docs/milestone_11_production_orchestration.md)
