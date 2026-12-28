@@ -3,6 +3,7 @@ import binascii
 import stat
 
 from pathlib import Path
+from uuid import UUID
 
 from src.settings import PROJECT_ROOT, load_config
 
@@ -11,12 +12,46 @@ def validate_blob_config(config):
 
     settings = config["blob_storage"]
 
+    raw_container = "energygrid-raw"
+
+    orchestration_run_id = settings.get(
+        "orchestration_run_id"
+    )
+
+    if orchestration_run_id is not None:
+
+        if not isinstance(orchestration_run_id, str):
+
+            raise ValueError(
+                "Invalid orchestration run identifier"
+            )
+
+        try:
+
+            parsed_run_id = UUID(orchestration_run_id)
+
+        except ValueError:
+
+            raise ValueError(
+                "Invalid orchestration run identifier"
+            ) from None
+
+        if str(parsed_run_id) != orchestration_run_id:
+
+            raise ValueError(
+                "Noncanonical orchestration run identifier"
+            )
+
+        raw_container = (
+            f"energygrid-m11-{parsed_run_id.hex}"
+        )
+
     expected = {
         "mode": "azurite",
         "account_name": "energygrid",
         "endpoint": "http://127.0.0.1:11000/energygrid",
         "connection_string_file": ".secrets/blob_connection_string",
-        "raw_container": "energygrid-raw"
+        "raw_container": raw_container
     }
 
     for field, value in expected.items():
