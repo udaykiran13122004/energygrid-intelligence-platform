@@ -1,0 +1,21 @@
+version: 2
+
+sources:
+  - name: m12_core
+    database: ENERGYGRID
+    schema: M12_CORE
+    description: Validated incremental current-state datasets.
+    tables:
+      - name: fuel_observations
+      - name: region_observations
+      - name: weather_observations
+      - name: hourly_electricity
+      - name: hourly_weather
+
+  - name: m12_audit
+    database: ENERGYGRID
+    schema: M12_AUDIT
+    description: Persistent incremental transfer validation evidence.
+    tables:
+      - name: transfer_runs
+      - name: transfer_dataset_reconciliation

@@ -1,0 +1,47 @@
+version: 2
+
+models:
+  - name: mart_m12_daily_electricity
+    description: Daily electricity metrics over available hourly records.
+    columns:
+      - name: observation_date
+        data_tests:
+          - not_null
+      - name: balancing_authority
+        data_tests:
+          - not_null
+      - name: observed_hours
+        data_tests:
+          - not_null
+
+  - name: mart_m12_daily_fuel_generation
+    description: Daily reported generation by authority, fuel and unit.
+    columns:
+      - name: observation_date
+        data_tests:
+          - not_null
+      - name: balancing_authority
+        data_tests:
+          - not_null
+      - name: fuel_type
+        data_tests:
+          - not_null
+      - name: value_unit
+        data_tests:
+          - not_null
+      - name: fuel_observation_count
+        data_tests:
+          - not_null
+
+  - name: mart_m12_daily_weather
+    description: Daily weather summaries over available station readings.
+    columns:
+      - name: observation_date
+        data_tests:
+          - not_null
+      - name: station
+        data_tests:
+          - not_null
+      - name: weather_observation_count
+        data_tests:
+          - not_null
