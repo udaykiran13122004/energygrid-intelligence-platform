@@ -25,7 +25,7 @@ ROLE = "energygrid_airflow_app"
 
 CONNECTION = {
     "host": "127.0.0.1",
-    "port": 55432,
+    "port": 55480,
     "connect_timeout": 10,
 }
 

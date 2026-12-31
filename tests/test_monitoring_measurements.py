@@ -114,7 +114,7 @@ class MetricIntegrationTests(unittest.TestCase):
 
         if (
             cls.db.config.host != "127.0.0.1"
-            or cls.db.config.port != 55432
+            or cls.db.config.port != 55480
             or cls.db.config.database != "energygrid_ops_test"
         ):
             raise RuntimeError("Isolated test database required.")

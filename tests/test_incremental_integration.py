@@ -71,7 +71,7 @@ class IncrementalIntegrationTests(unittest.TestCase):
             health["database_name"] != "energygrid_ops_test"
             or health["database_user"] != "energygrid_ops_app"
             or cls.db.config.host != "127.0.0.1"
-            or cls.db.config.port != 55432
+            or cls.db.config.port != 55480
         ):
 
             raise RuntimeError(

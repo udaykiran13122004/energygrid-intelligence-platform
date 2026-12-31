@@ -19,7 +19,7 @@ uri = (
     "postgresql+psycopg2://"
     "energygrid_airflow_app:"
     f"{quote(password, safe='')}"
-    "@127.0.0.1:55432/energygrid_airflow"
+    "@127.0.0.1:55480/energygrid_airflow"
 )
 
 sys.stdout.write(uri)

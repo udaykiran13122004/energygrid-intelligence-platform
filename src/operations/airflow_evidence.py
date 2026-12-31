@@ -38,7 +38,7 @@ def read_airflow_evidence(dag_id, external_run_id):
 
     with psycopg.connect(
         host="127.0.0.1",
-        port=55432,
+        port=55480,
         dbname="energygrid_airflow",
         user="energygrid_airflow_app",
         password=password,

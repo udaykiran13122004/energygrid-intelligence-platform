@@ -34,7 +34,7 @@ def main():
     require(
         db.config.database == "energygrid_ops_test"
         and db.config.host == "127.0.0.1"
-        and db.config.port == 55432,
+        and db.config.port == 55480,
         "Unsafe database configuration.",
     )
 

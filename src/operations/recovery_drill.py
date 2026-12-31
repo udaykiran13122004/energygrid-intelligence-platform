@@ -18,7 +18,7 @@ def main():
     if (
         config.database != "energygrid_ops_test"
         or config.host != "127.0.0.1"
-        or config.port != 55432
+        or config.port != 55480
     ):
 
         raise RuntimeError(

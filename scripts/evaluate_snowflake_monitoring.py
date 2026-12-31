@@ -68,7 +68,7 @@ def main():
 
     if (
         db.config.host != "127.0.0.1"
-        or db.config.port != 55432
+        or db.config.port != 55480
         or db.config.database != "energygrid_ops_test"
     ):
         raise RuntimeError("Isolated test database required.")

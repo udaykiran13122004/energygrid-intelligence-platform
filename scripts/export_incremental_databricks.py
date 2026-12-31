@@ -56,7 +56,7 @@ def main():
         health["database_name"] == "energygrid_ops"
         and health["database_user"] == "energygrid_ops_app"
         and db.config.host == "127.0.0.1"
-        and db.config.port == 55432,
+        and db.config.port == 55480,
         "Incorrect operational database configuration.",
     )
 

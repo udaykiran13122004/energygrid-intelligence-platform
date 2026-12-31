@@ -15,7 +15,7 @@ class TestOpsDatabaseConfig(unittest.TestCase):
         config = OpsDatabaseConfig.from_env({})
 
         self.assertEqual(config.host, "127.0.0.1")
-        self.assertEqual(config.port, 55432)
+        self.assertEqual(config.port, 55480)
         self.assertEqual(config.database, "energygrid_ops")
         self.assertEqual(config.user, "energygrid_ops_app")
 

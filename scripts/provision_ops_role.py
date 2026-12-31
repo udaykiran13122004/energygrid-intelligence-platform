@@ -23,7 +23,7 @@ APP_ROLE = "energygrid_ops_app"
 
 CONNECTION_SETTINGS = {
     "host": "127.0.0.1",
-    "port": 55432,
+    "port": 55480,
     "dbname": "energygrid_ops",
     "connect_timeout": 10,
 }

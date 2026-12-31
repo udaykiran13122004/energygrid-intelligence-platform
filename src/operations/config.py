@@ -13,7 +13,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 class OpsDatabaseConfig:
 
     host: str = "127.0.0.1"
-    port: int = 55432
+    port: int = 55480
     database: str = "energygrid_ops"
     user: str = "energygrid_ops_app"
 
@@ -91,7 +91,7 @@ class OpsDatabaseConfig:
                 "127.0.0.1"
             ),
             port=int(
-                env.get("ENERGYGRID_OPS_PORT", "55432")
+                env.get("ENERGYGRID_OPS_PORT", "55480")
             ),
             database=env.get(
                 "ENERGYGRID_OPS_DATABASE",
