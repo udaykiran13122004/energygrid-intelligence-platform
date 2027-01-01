@@ -3,6 +3,7 @@
 import os
 import unittest
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from src.investigation.contracts import Evidence
@@ -12,6 +13,8 @@ from src.investigation.repository import (
     InvestigationRepository,
     InvestigationStateError,
 )
+from src.monitoring.alerts import AlertEngine
+from src.monitoring.store import MonitoringStore
 from src.operations.db import OpsDatabase
 
 
@@ -54,27 +57,43 @@ class TestInvestigationRepository(unittest.TestCase):
 
         self.repository = InvestigationRepository(TransactionalDatabase(self.conn))
 
-        fixture = self.conn.execute(
-            """
-            SELECT
-                i.incident_id,
-                COALESCE(
-                    i.last_evaluation_id,
-                    i.first_evaluation_id
-                ) AS evaluation_id
-            FROM monitoring.incidents AS i
-            WHERE i.first_evaluation_id IS NOT NULL
-               OR i.last_evaluation_id IS NOT NULL
-            ORDER BY i.opened_at DESC
-            LIMIT 1
-            """
-        ).fetchone()
+        # Create an independent monitoring fixture in this transaction.
+        rule_key = "__m14_fixture_" + uuid4().hex
+        store = MonitoringStore(self.conn)
 
-        if fixture is None:
-            self.fail("No eligible monitoring incident fixture exists.")
+        store.register_rule(
+            rule_key,
+            1,
+            rule_key,
+            "PIPELINE_SLA",
+            "WARNING",
+            {
+                "metric_key": "runtime_seconds",
+                "operator": "le",
+                "threshold": 100,
+                "unit": "seconds",
+            },
+        )
 
-        self.incident_id = fixture["incident_id"]
-        self.evaluation_id = fixture["evaluation_id"]
+        evaluation, _ = store.evaluate_and_record(
+            rule_key,
+            1,
+            "investigation-test-evidence",
+            "TEST",
+            datetime(2024, 7, 1, tzinfo=UTC),
+            150,
+            "seconds",
+        )
+
+        self.evaluation_id = evaluation["evaluation_id"]
+
+        opened = AlertEngine(self.conn).process_evaluation(self.evaluation_id)
+
+        self.assertEqual(opened["action"], "OPENED")
+        self.assertTrue(opened["alert_created"])
+
+        self.incident_id = opened["incident_id"]
+        self.assertIsNotNone(self.incident_id)
 
         self.case = self.repository.create_case(
             incident_id=self.incident_id,
