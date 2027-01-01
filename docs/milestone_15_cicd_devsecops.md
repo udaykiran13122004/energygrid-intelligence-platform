@@ -134,7 +134,7 @@ energygrid_ops_test database on PostgreSQL 17.
 
 This validates the existing local integration
 environment. Automated PostgreSQL provisioning
-in GitHub Actions remains pending.
+in GitHub Actions was subsequently verified.
 
 ## Automated testing and coverage
 
@@ -196,8 +196,8 @@ included in the coverage measurement.
 Initial thresholds are regression safeguards,
 not claims of complete application test coverage.
 
-GitHub-hosted execution and artifact download
-verification remain pending until the next branch push.
+GitHub-hosted execution and coverage artifact download
+were successfully verified in workflow run #4.
 
 ## PostgreSQL integration testing in CI
 
@@ -271,18 +271,14 @@ Docker volume is used by the GitHub-hosted job.
 
 Local database rehearsal, workflow syntax and regression
 validation have passed. Execution of the complete new
-job on GitHub-hosted infrastructure remains pending.
+job on GitHub-hosted infrastructure passed in run #6
+after investigation test fixtures were isolated.
 
-## Remaining implementation
+## Implementation status
 
-- Remote execution of all four CI jobs.
-- Automated coverage reporting.
-- PostgreSQL integration testing in CI.
-- Separate dbt dependency auditing and validation.
-- Separate Airflow dependency auditing and validation.
-- Release artifact and deployment validation.
-- Failure-path verification.
-- Branch protection review and milestone merge.
+All eight CI/CD implementation phases have been validated.
+Final milestone integration requires a successful pull
+request, approved merge and post-merge verification.
 
 No production deployment is claimed at this stage.
 
@@ -366,7 +362,7 @@ network sandboxing.
 Dependency auditing reports known vulnerabilities
 at audit time and does not guarantee absolute security.
 
-GitHub-hosted verification is pending.
+GitHub-hosted dbt verification passed in workflow run #7.
 
 Local full Python regression: 673 tests passed without skips.
 
@@ -418,7 +414,7 @@ The validation imports DAG definitions and checks their
 orchestration contracts. It does not trigger DAG runs,
 execute pipeline tasks or deploy production infrastructure.
 
-The first remote Airflow CI run remains pending.
+Remote Airflow CI validation passed in workflow run #8.
 
 ## Phase 15.7 - Release and Deployment Automation
 
@@ -481,7 +477,8 @@ release outputs, and uploads verified artifacts.
 The integration regression gate requires at least
 733 tests with no failures or skipped tests.
 
-Remote execution of the eighth CI job is pending.
+Remote execution of the eighth CI job passed at
+implementation commit cc380e8.
 
 ### Scope and limitations
 
@@ -497,3 +494,81 @@ Remote execution of the eighth CI job is pending.
 - Coverage is measured for application code under src/.
 - The existing Ruff baseline retains 111 reviewed findings.
 - CI database cleanup assumes a fresh GitHub-hosted runner.
+
+
+## Phase 15.8 - Quality Gates and Branch Protection
+
+### Main branch governance
+
+The EnergyGrid Main Branch Protection ruleset is active.
+
+- Pull requests required before merging.
+- Direct updates subject to branch protection.
+- Branch deletion restricted.
+- Force pushes blocked.
+- Branches required to be up to date before merging.
+- Eight required status checks from GitHub Actions.
+- No configured bypass actors.
+- Zero mandatory reviewer approvals for the solo-maintainer workflow.
+
+### Required CI checks
+
+1. Python Unit Tests.
+2. PostgreSQL Integration Tests.
+3. Python Code Quality.
+4. Secret Detection.
+5. Python Dependency Security.
+6. dbt Project Validation.
+7. Airflow DAG Validation.
+8. Release and Deployment Validation.
+
+### Controlled failure demonstration
+
+A temporary branch, cicd/quality-gate-demonstration,
+introduced one intentionally failing Python test.
+
+Demonstration commit: a411188.
+
+GitHub Actions workflow run #10:
+
+https://github.com/udaykiran13122004/energygrid-intelligence-platform/actions/runs/53109310662
+
+The workflow produced the expected results:
+
+- Python Unit Tests failed.
+- PostgreSQL Integration Tests failed.
+- Five independent validation jobs passed.
+- Release and Deployment Validation was skipped.
+
+Temporary pull request #10:
+
+https://github.com/udaykiran13122004/energygrid-intelligence-platform/pull/10
+
+Both push and pull request workflows completed with
+four failed, two skipped and ten successful checks.
+
+GitHub disabled the merge button because required
+status checks were unsuccessful.
+
+The demonstration pull request was closed without
+merging. Its temporary local and remote branches
+were removed, and the intentional failure was
+excluded from the milestone implementation.
+
+Implementation commit cc380e8 was preserved.
+
+### Final validation summary
+
+| Control | Result |
+|---|---|
+| Full local regression suite | 733 tests passed |
+| Required CI checks | 8 configured |
+| Branch protection | Active |
+| Controlled failure detection | Verified |
+| Release dependency gating | Verified |
+| Merge blocking | Verified |
+| Demonstration cleanup | Verified |
+| Production cloud deployment | Outside current scope |
+
+The milestone is ready for its final integration
+pull request and post-merge verification.
