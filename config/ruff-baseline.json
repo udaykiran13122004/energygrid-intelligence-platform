@@ -1,0 +1,632 @@
+{
+  "version": 2,
+  "ruff_version": "0.17.8",
+  "scope": "Python source files only",
+  "total_findings": 111,
+  "findings": [
+    {
+      "file": "infra/dbt/launch.py",
+      "rule": "S606",
+      "count": 1,
+      "fingerprint": "6021f8eae892f0039c83bd97000524456ba6464a8af646a616cd7578429fef4a"
+    },
+    {
+      "file": "scripts/audit_incremental_snowflake_cli.py",
+      "rule": "RUF005",
+      "count": 1,
+      "fingerprint": "0196c748d5baeba9d503cf948e2fe95fd01a1732eb12820e2bcbc7ca836e72ee"
+    },
+    {
+      "file": "scripts/audit_incremental_snowflake_cli.py",
+      "rule": "S603",
+      "count": 1,
+      "fingerprint": "68c42b3da0aec4c6d1a64c1b6ada6c9a87a8dc179f0c97c16021c12b0c3eea4c"
+    },
+    {
+      "file": "scripts/audit_incremental_snowflake_cli.py",
+      "rule": "S607",
+      "count": 1,
+      "fingerprint": "a6d56c579b318fd534103fbbce93be8d46eadc23c5fb2d7f31d7eed983bc628d"
+    },
+    {
+      "file": "scripts/download_snowflake_export.py",
+      "rule": "S603",
+      "count": 1,
+      "fingerprint": "68c42b3da0aec4c6d1a64c1b6ada6c9a87a8dc179f0c97c16021c12b0c3eea4c"
+    },
+    {
+      "file": "scripts/download_snowflake_export.py",
+      "rule": "S607",
+      "count": 1,
+      "fingerprint": "a6d56c579b318fd534103fbbce93be8d46eadc23c5fb2d7f31d7eed983bc628d"
+    },
+    {
+      "file": "scripts/merge_incremental_snowflake.py",
+      "rule": "S603",
+      "count": 1,
+      "fingerprint": "68c42b3da0aec4c6d1a64c1b6ada6c9a87a8dc179f0c97c16021c12b0c3eea4c"
+    },
+    {
+      "file": "scripts/merge_incremental_snowflake.py",
+      "rule": "S607",
+      "count": 1,
+      "fingerprint": "a6d56c579b318fd534103fbbce93be8d46eadc23c5fb2d7f31d7eed983bc628d"
+    },
+    {
+      "file": "scripts/provision_airflow_database.py",
+      "rule": "S603",
+      "count": 1,
+      "fingerprint": "68c42b3da0aec4c6d1a64c1b6ada6c9a87a8dc179f0c97c16021c12b0c3eea4c"
+    },
+    {
+      "file": "scripts/provision_airflow_database.py",
+      "rule": "S607",
+      "count": 1,
+      "fingerprint": "855648c5d624b379a2224cfd0c8c31620acf248e6854421228a84d9f2934531d"
+    },
+    {
+      "file": "scripts/provision_ops_role.py",
+      "rule": "S603",
+      "count": 1,
+      "fingerprint": "68c42b3da0aec4c6d1a64c1b6ada6c9a87a8dc179f0c97c16021c12b0c3eea4c"
+    },
+    {
+      "file": "scripts/provision_ops_role.py",
+      "rule": "S607",
+      "count": 1,
+      "fingerprint": "00d0fb0e6a09648e0c5389477b8a9ed1125db2f3d7c887edde72a21f2b3bf03a"
+    },
+    {
+      "file": "scripts/upload_incremental_snowflake.py",
+      "rule": "S603",
+      "count": 1,
+      "fingerprint": "68c42b3da0aec4c6d1a64c1b6ada6c9a87a8dc179f0c97c16021c12b0c3eea4c"
+    },
+    {
+      "file": "scripts/upload_incremental_snowflake.py",
+      "rule": "S607",
+      "count": 1,
+      "fingerprint": "a6d56c579b318fd534103fbbce93be8d46eadc23c5fb2d7f31d7eed983bc628d"
+    },
+    {
+      "file": "scripts/validate_durable_sink.py",
+      "rule": "RUF005",
+      "count": 1,
+      "fingerprint": "558ab28aa5d50ea3bd6c5a2f70dba9ee8da0b60b180ff544765e9ed2449b7663"
+    },
+    {
+      "file": "scripts/validate_incremental_repoll.py",
+      "rule": "SIM102",
+      "count": 1,
+      "fingerprint": "c402c2fb9caea985f1b40b93e19e79e7ac4f9c9b1d669f00ab98553fdfd5c4e2"
+    },
+    {
+      "file": "scripts/validate_incremental_snowflake_replay.py",
+      "rule": "B007",
+      "count": 1,
+      "fingerprint": "d2cd9022b9791ab1d857bd69e18bb760b3ae4ef0337e560eba599b65b5246c84"
+    },
+    {
+      "file": "scripts/validate_incremental_snowflake_replay.py",
+      "rule": "S603",
+      "count": 1,
+      "fingerprint": "68c42b3da0aec4c6d1a64c1b6ada6c9a87a8dc179f0c97c16021c12b0c3eea4c"
+    },
+    {
+      "file": "scripts/validate_incremental_snowflake_replay.py",
+      "rule": "S607",
+      "count": 1,
+      "fingerprint": "a6d56c579b318fd534103fbbce93be8d46eadc23c5fb2d7f31d7eed983bc628d"
+    },
+    {
+      "file": "src/ingestion/eia_bulk.py",
+      "rule": "C405",
+      "count": 1,
+      "fingerprint": "2b9e10df0ab33115dc487eecdffaadd51044dc87e24f21c2ace32d1eae5d86c0"
+    },
+    {
+      "file": "src/ingestion/eia_client.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "f5b830d2114a542760708d795cd0d3475f135a8a5793256e31344a161ff6951f"
+    },
+    {
+      "file": "src/ingestion/eia_pagination.py",
+      "rule": "SIM102",
+      "count": 1,
+      "fingerprint": "682e0c427e0a9e1782b4d04a7299a22f37a89a71078843176e609f71a635d827"
+    },
+    {
+      "file": "src/ingestion/historical_batch.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "39035d0d55ecce6e75323d27c1f824a0b2d63f61b5954286890a2921baea63b6"
+    },
+    {
+      "file": "src/ingestion/http_client.py",
+      "rule": "S310",
+      "count": 1,
+      "fingerprint": "52eb2f3fdc7387d313b1d98e0d50bd9ac2f8f5d870803185dbe49fcfd530eff1"
+    },
+    {
+      "file": "src/investigation/contracts.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "e5df77f025426f881e594d2d76cb4771fff91813e00cc63357609adb6ba3fe35"
+    },
+    {
+      "file": "src/investigation/contracts.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "be37c18c23473e7f7770b90f54d1778748a080956bc5853463487108783086c4"
+    },
+    {
+      "file": "src/investigation/contracts.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "e3e5a1fb7c33125a398e9ca37edce6b30d218b452291ec9a5fe819471601963c"
+    },
+    {
+      "file": "src/investigation/contracts.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "f2e947588a69aefc19383bc87e94d15e62ee0338dd1ba2861df70dd0e3e38f71"
+    },
+    {
+      "file": "src/investigation/orchestrator.py",
+      "rule": "BLE001",
+      "count": 2,
+      "fingerprint": "d1a0d165e8fbc77a81a981bac769fda80daa2ba42acd60e0c7fe64c86263d16c"
+    },
+    {
+      "file": "src/investigation/orchestrator.py",
+      "rule": "FURB171",
+      "count": 1,
+      "fingerprint": "adbfb293e71b32d925be19a137d4871944aa98d66246c2e4250013e80a72098e"
+    },
+    {
+      "file": "src/investigation/orchestrator.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "fc2d5bb03c5e3549c5f2e2638206f065f5120d90362475bd81c2c1ecdedfaa1c"
+    },
+    {
+      "file": "src/investigation/orchestrator.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "6ebf55d3af07c69e408d42dff7a8202b0a02302581f8809b1adaf8d4da7e4654"
+    },
+    {
+      "file": "src/investigation/providers/ollama.py",
+      "rule": "S310",
+      "count": 1,
+      "fingerprint": "5cf3cde05058b4be138b2e9e4149bb44a32cd94e725d6f98321813b3328597c2"
+    },
+    {
+      "file": "src/investigation/providers/ollama.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "4c19dddf6233249919c3b0c95e6225c8dcb1ad5bc346cf360534807678290c37"
+    },
+    {
+      "file": "src/investigation/repository.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "11ace10cd2f9985d14e06d2f28b45236a27f5e75e2c32244f1778445606a2af3"
+    },
+    {
+      "file": "src/monitoring/airflow_pipeline.py",
+      "rule": "S603",
+      "count": 1,
+      "fingerprint": "68c42b3da0aec4c6d1a64c1b6ada6c9a87a8dc179f0c97c16021c12b0c3eea4c"
+    },
+    {
+      "file": "src/monitoring/drift.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "4d054f739793931262536c103dc12798be80cd6a5d7678c66a2c924966438201"
+    },
+    {
+      "file": "src/monitoring/drift.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "e01a56deb56927e9af47f6e2a6281abf5bf18a01d9ec60441af24e14bc33fc2d"
+    },
+    {
+      "file": "src/monitoring/rules.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "628caaa3e9cdecf7c389bcc04e893353669af70cdeb15a09ee87849ccfe63dc8"
+    },
+    {
+      "file": "src/monitoring/rules.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "2aa3a426a890be05c69d45fc0e0e0f87cb87241fe4f6d72c4546b5998e1fc32c"
+    },
+    {
+      "file": "src/monitoring/rules.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "613e467577ed1eb5a720c10a61a8e2a7c8ad68bb1c9bc9f8df4392c347257426"
+    },
+    {
+      "file": "src/monitoring/snowflake.py",
+      "rule": "S603",
+      "count": 1,
+      "fingerprint": "8987e6768588d52aa641dec5b536238cc8ea612a7f77d5d204b4ad04fbe1b6d1"
+    },
+    {
+      "file": "src/monitoring/snowflake.py",
+      "rule": "S607",
+      "count": 1,
+      "fingerprint": "a6d56c579b318fd534103fbbce93be8d46eadc23c5fb2d7f31d7eed983bc628d"
+    },
+    {
+      "file": "src/operations/airflow_evidence.py",
+      "rule": "SIM103",
+      "count": 1,
+      "fingerprint": "0fa854f01638216c52e6d15456dfd5c65abee95ec7ad8f97e8f3e3cbecf7a5a0"
+    },
+    {
+      "file": "src/operations/artifacts.py",
+      "rule": "SIM102",
+      "count": 1,
+      "fingerprint": "12e5b8031ca6d1448f23d67243eaa61b5ecc9e1eea476885a641a89fd54972f8"
+    },
+    {
+      "file": "src/operations/dbt_pipeline.py",
+      "rule": "BLE001",
+      "count": 1,
+      "fingerprint": "d1a0d165e8fbc77a81a981bac769fda80daa2ba42acd60e0c7fe64c86263d16c"
+    },
+    {
+      "file": "src/operations/dbt_pipeline.py",
+      "rule": "RUF059",
+      "count": 1,
+      "fingerprint": "0e5193c314b62e755b52ba41a128eeaef154e69c17a19fbb7243454d908b6958"
+    },
+    {
+      "file": "src/operations/dbt_runtime.py",
+      "rule": "S603",
+      "count": 1,
+      "fingerprint": "39e546793057346f1dea6e94f693f8d1ec5d2654fbcda489d1a6b1cf28765181"
+    },
+    {
+      "file": "src/operations/execution_windows.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "eb39451f9dcbf3af27b65b058e64fb12f5f072de340fd2b07aa396d3eb3da8a3"
+    },
+    {
+      "file": "src/operations/historical_storage.py",
+      "rule": "SIM102",
+      "count": 1,
+      "fingerprint": "fa240316c4357f5b95a70e0621dacb57b3d9eec178f5ec8bfb36a5bfaf2e65d3"
+    },
+    {
+      "file": "src/operations/incremental_completion.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "a4045773a135277d1ee140601ba23bb83abaa56a95cd227b80f162b6b6de304a"
+    },
+    {
+      "file": "src/operations/incremental_contract.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "5fed67e19c50d68d1781adc6cc797d181de26cc0db48814b21279e8b37078e0e"
+    },
+    {
+      "file": "src/operations/incremental_contract.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "bf8e7920c6b11995473484d89c346906fc681dc33c895de2162b8a8a52ecc815"
+    },
+    {
+      "file": "src/operations/incremental_watermark.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "a22ea6bc07cd426321be88efadd460e8b5a4097aa4e7cfb893ac2da99019f6b0"
+    },
+    {
+      "file": "src/operations/incremental_watermark.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "9c023898dd3fc078d39a6f490bfe2112009072c9c7a16c95610c7b66aff22eea"
+    },
+    {
+      "file": "src/operations/orchestration.py",
+      "rule": "BLE001",
+      "count": 1,
+      "fingerprint": "28e66b310e2f75fbc66810e471b1bdb7518fddbbbbe2961bdbfb072fd4151db2"
+    },
+    {
+      "file": "src/operations/orchestration.py",
+      "rule": "RUF059",
+      "count": 1,
+      "fingerprint": "0e5193c314b62e755b52ba41a128eeaef154e69c17a19fbb7243454d908b6958"
+    },
+    {
+      "file": "src/operations/reconcile_drill.py",
+      "rule": "S607",
+      "count": 1,
+      "fingerprint": "a6d56c579b318fd534103fbbce93be8d46eadc23c5fb2d7f31d7eed983bc628d"
+    },
+    {
+      "file": "src/operations/runs.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "fe911896b55ee657fdc1a49c0749e32f94fd1d8b972a83e1ff43b5788a496600"
+    },
+    {
+      "file": "src/storage/blob_transfer.py",
+      "rule": "SIM102",
+      "count": 1,
+      "fingerprint": "ae9372f059333d8b452ff7bb83b45e95ce2b987095473a805138539a5a6a24fa"
+    },
+    {
+      "file": "src/storage/blob_transfer.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "1ae67b96608f872b9e1c6d0506fbefcf5c752861534de0c38c6eb75a4b554f2e"
+    },
+    {
+      "file": "src/storage/blob_transfer.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "1fafb22b7b6cbd633e5ebbbf40da7e64ad94b4f74887a98336652decba7d02aa"
+    },
+    {
+      "file": "src/streaming/event_consumer.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "14c9ccd43265d3136aeda6d4f3b83ed413db2ea47927a8089a74702a9e7fddab"
+    },
+    {
+      "file": "src/streaming/event_contract.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "7beafa39511b8a67b2858f9de1a30e4a1a7214f3240df13ba421e4c77e03b2ce"
+    },
+    {
+      "file": "src/streaming/event_contract.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "ce7c7321ef8219d31cc76bce4cc4f6b5ef3ca8478ded5d46d26fb247386ea02a"
+    },
+    {
+      "file": "src/streaming/event_contract.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "49022c761499340b8aef8b59d90f9bf194b179c15ca480cea78cfc8927117371"
+    },
+    {
+      "file": "src/streaming/event_contract.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "afa3904a905f934bff97844edd3eb02c8d8acacc7011c5c459ea697388a83cee"
+    },
+    {
+      "file": "src/streaming/event_contract.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "f59cc5de16de700215033bed021c630c22eaf1b4db6400cfd6246277f947b15a"
+    },
+    {
+      "file": "src/streaming/raw_events.py",
+      "rule": "TRY004",
+      "count": 1,
+      "fingerprint": "768d5d0d7906e42c0a66674e4be2508d3977e5fb97b2a55ceb5090e4e6ba910d"
+    },
+    {
+      "file": "tests/test_eia_bulk.py",
+      "rule": "RUF059",
+      "count": 5,
+      "fingerprint": "f12923e5d05f6c7b2fcfcf9e67afc6430f29cfe2abc2a4e23ebe559b5a7e9ca9"
+    },
+    {
+      "file": "tests/test_eia_bulk.py",
+      "rule": "RUF059",
+      "count": 2,
+      "fingerprint": "fc8b96994838eaca73a8bf87c02f389d82234f91572be4886c2e7a1c400b173b"
+    },
+    {
+      "file": "tests/test_eia_client.py",
+      "rule": "SIM117",
+      "count": 1,
+      "fingerprint": "42f08cc677cc2727be75bcea7583fe202364568a2f223c9ad39d5a97470c42fc"
+    },
+    {
+      "file": "tests/test_eia_client.py",
+      "rule": "SIM117",
+      "count": 1,
+      "fingerprint": "367a8b604e0ade32ebce5ca67f80c1fecb95ca9de44cc9e2624c2111a748cc41"
+    },
+    {
+      "file": "tests/test_eia_coverage.py",
+      "rule": "RUF005",
+      "count": 1,
+      "fingerprint": "20c982101f5f6c5cbceb2ea0a2a895c69e1b3930f30626bc16ac596389eec335"
+    },
+    {
+      "file": "tests/test_eia_historical.py",
+      "rule": "S105",
+      "count": 1,
+      "fingerprint": "0c14f48c24e6a6bc82550122513d3404952e61ccecee43fe674ea5610c24e9d5"
+    },
+    {
+      "file": "tests/test_eia_pagination.py",
+      "rule": "SIM117",
+      "count": 1,
+      "fingerprint": "42f08cc677cc2727be75bcea7583fe202364568a2f223c9ad39d5a97470c42fc"
+    },
+    {
+      "file": "tests/test_execution_windows.py",
+      "rule": "RUF007",
+      "count": 1,
+      "fingerprint": "4551206f42cddbe394919e4d79d2308dddc7b81809cf1ccbc786c35b38982598"
+    },
+    {
+      "file": "tests/test_historical_batch.py",
+      "rule": "RUF007",
+      "count": 1,
+      "fingerprint": "72ec2124d4fbfcaec9c09b7d6d8691f39766e54f26cc3fabed63f3efdda5634b"
+    },
+    {
+      "file": "tests/test_historical_batch.py",
+      "rule": "SIM117",
+      "count": 1,
+      "fingerprint": "367a8b604e0ade32ebce5ca67f80c1fecb95ca9de44cc9e2624c2111a748cc41"
+    },
+    {
+      "file": "tests/test_historical_storage.py",
+      "rule": "S108",
+      "count": 1,
+      "fingerprint": "34389e21db4708de7a8b3f5232a3339573a8506cd6514c71334f812d3c799919"
+    },
+    {
+      "file": "tests/test_historical_storage.py",
+      "rule": "S108",
+      "count": 1,
+      "fingerprint": "e2deea6b93d91a369be4f5740f37f8595805f0ad47dedf3c342416e8c6e68927"
+    },
+    {
+      "file": "tests/test_historical_storage.py",
+      "rule": "S108",
+      "count": 1,
+      "fingerprint": "72a7c5d7d53e518ead40559d8b4320a4551ab8ab7d00ae0b23f9ad4c94aea747"
+    },
+    {
+      "file": "tests/test_historical_storage.py",
+      "rule": "S108",
+      "count": 1,
+      "fingerprint": "fbadecf7f4291816093c1faf09c3243e7ee4ce6c69589f200065bb43b516f85e"
+    },
+    {
+      "file": "tests/test_historical_tasks.py",
+      "rule": "RUF005",
+      "count": 1,
+      "fingerprint": "1e63b5c79109f05c7e62ca839652e562a9deb3327d062257a79cc265be61bcee"
+    },
+    {
+      "file": "tests/test_historical_tasks.py",
+      "rule": "S108",
+      "count": 1,
+      "fingerprint": "ac4b3b2f71dadd2653b9fac04dec6fbe87e49389f94c24d1bee00cd9da268b4b"
+    },
+    {
+      "file": "tests/test_http_client.py",
+      "rule": "SIM117",
+      "count": 1,
+      "fingerprint": "42f08cc677cc2727be75bcea7583fe202364568a2f223c9ad39d5a97470c42fc"
+    },
+    {
+      "file": "tests/test_ingestion_audit.py",
+      "rule": "S105",
+      "count": 1,
+      "fingerprint": "f1532ffeca8a7943fbe0f5acef08191ef6a50e49cb29520f75b165c182dbfd4b"
+    },
+    {
+      "file": "tests/test_investigation_orchestrator.py",
+      "rule": "RUF005",
+      "count": 1,
+      "fingerprint": "3d4448a410de6b8e42627e64196fcfe82918160bdf8e3bb51775115f802c792d"
+    },
+    {
+      "file": "tests/test_investigation_provider.py",
+      "rule": "SIM117",
+      "count": 1,
+      "fingerprint": "18661f37747980599eb707f2cc24b6efb028750d79e943c414c6c1e5bc0231f4"
+    },
+    {
+      "file": "tests/test_investigation_provider.py",
+      "rule": "SIM117",
+      "count": 1,
+      "fingerprint": "42f08cc677cc2727be75bcea7583fe202364568a2f223c9ad39d5a97470c42fc"
+    },
+    {
+      "file": "tests/test_investigation_provider.py",
+      "rule": "SIM117",
+      "count": 1,
+      "fingerprint": "12747839691c00246649c913f3cbad0855c1c689b53a822e699ed4eedf22b9f7"
+    },
+    {
+      "file": "tests/test_monitoring_drift.py",
+      "rule": "RUF005",
+      "count": 1,
+      "fingerprint": "a785f95fb7d747226a2eb01a93db7632ea2cfe1ed34b2330bc6224cfc80cd6eb"
+    },
+    {
+      "file": "tests/test_monitoring_drift.py",
+      "rule": "RUF005",
+      "count": 1,
+      "fingerprint": "658c3b3882b0440808487b945b78e003808507c13d2d87bbc67a8e88c4c0e01f"
+    },
+    {
+      "file": "tests/test_monitoring_failure_drills.py",
+      "rule": "SIM117",
+      "count": 1,
+      "fingerprint": "60df8322e2a876949ff52cc5986003bd51080887b1578793133b10a3a18a0333"
+    },
+    {
+      "file": "tests/test_monitoring_failure_drills.py",
+      "rule": "SIM117",
+      "count": 1,
+      "fingerprint": "76c5e563bfe4a421eaa76956055410008be34d0ceae5040a2c6ef48d7f909f7f"
+    },
+    {
+      "file": "tests/test_monitoring_rules.py",
+      "rule": "RUF059",
+      "count": 1,
+      "fingerprint": "e880f33d802a3dc1621adacde357b8896ac6236e886d21726ecb15c00b07cbc5"
+    },
+    {
+      "file": "tests/test_ops_integration.py",
+      "rule": "SIM117",
+      "count": 1,
+      "fingerprint": "f6438156b88d1888aa491a9cb49206f07228f1f5791f5d07a366ebca79497184"
+    },
+    {
+      "file": "tests/test_raw_storage.py",
+      "rule": "S105",
+      "count": 2,
+      "fingerprint": "67f99f91e90f7b11c1a1f23d3d189d1b2f43d0c9aab84dceaafbd18729248b9c"
+    },
+    {
+      "file": "tests/test_raw_storage.py",
+      "rule": "SIM117",
+      "count": 1,
+      "fingerprint": "c887658b08bc5ae0aafe58e0b60dd77e571134d0d21bb9295461a7fa4d92f289"
+    },
+    {
+      "file": "tests/test_settings.py",
+      "rule": "SIM117",
+      "count": 1,
+      "fingerprint": "8fd40826ee25d49d187e6677daea9586a4f38b8899ea1cf779a11319538d215d"
+    },
+    {
+      "file": "tests/test_snowflake_sql_security.py",
+      "rule": "RUF005",
+      "count": 1,
+      "fingerprint": "beee5aefd79c03873d5c555bf3dbfbb77bce0184c678d263c807ebf8d7cc3b66"
+    },
+    {
+      "file": "tests/test_snowflake_sql_security.py",
+      "rule": "RUF005",
+      "count": 1,
+      "fingerprint": "6f51225168ec3c2aac5cf547f00b20ef600d396e11cadcaae26e4395bb461c0b"
+    },
+    {
+      "file": "tests/test_snowflake_sql_security.py",
+      "rule": "RUF005",
+      "count": 1,
+      "fingerprint": "50ce35b3c5da87b9548ad9a22b9fcd9ba4a0e3433f2a2c7a3b0911fc418aeb7f"
+    },
+    {
+      "file": "tests/test_snowflake_sql_security.py",
+      "rule": "SIM117",
+      "count": 1,
+      "fingerprint": "3500ef948ab44db689826da6c6727f940cc2f7fa0edee5334997f8280443864c"
+    }
+  ]
+}

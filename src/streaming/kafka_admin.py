@@ -2,13 +2,7 @@ import json
 import time
 
 from confluent_kafka import KafkaError, KafkaException
-
-from confluent_kafka.admin import (
-    AdminClient,
-    NewTopic,
-    ConfigResource,
-    ResourceType
-)
+from confluent_kafka.admin import AdminClient, ConfigResource, NewTopic, ResourceType
 
 from src.streaming.kafka_config import load_kafka_config
 
@@ -21,13 +15,13 @@ def create_admin(config=None):
 
     settings = load_kafka_config(config)
 
-    return AdminClient({
-        "bootstrap.servers": settings["bootstrap_servers"],
-        "client.id": "energygrid-admin",
-        "socket.timeout.ms": (
-            settings["request_timeout_seconds"] * 1000
-        )
-    })
+    return AdminClient(
+        {
+            "bootstrap.servers": settings["bootstrap_servers"],
+            "client.id": "energygrid-admin",
+            "socket.timeout.ms": (settings["request_timeout_seconds"] * 1000),
+        }
+    )
 
 
 def create_missing_topics(admin, settings):
@@ -39,9 +33,7 @@ def create_missing_topics(admin, settings):
     statuses = {}
 
     for name in settings["topics"].values():
-
         if name in metadata.topics:
-
             statuses[name] = "REUSED"
 
             continue
@@ -50,25 +42,20 @@ def create_missing_topics(admin, settings):
             name,
             num_partitions=settings["partitions"],
             replication_factor=settings["replication_factor"],
-            config=settings["topic_config"]
+            config=settings["topic_config"],
         )
 
         future = admin.create_topics(
-            [topic],
-            request_timeout=timeout,
-            operation_timeout=timeout
+            [topic], request_timeout=timeout, operation_timeout=timeout
         )[name]
 
         try:
-
             future.result(timeout=timeout + 5)
 
             statuses[name] = "CREATED"
 
         except KafkaException as error:
-
             if error.args[0].code() != KafkaError.TOPIC_ALREADY_EXISTS:
-
                 raise KafkaAdministrationError(
                     f"Topic creation failed: {name}"
                 ) from None
@@ -84,82 +71,46 @@ def verify_topics(admin, settings):
 
     names = set(settings["topics"].values())
 
-    for attempt in range(5):
-
+    for _attempt in range(5):
         metadata = admin.list_topics(timeout=timeout)
 
         if names <= set(metadata.topics):
-
             break
 
         time.sleep(1)
 
     else:
-
-        raise KafkaAdministrationError(
-            "Expected Kafka topics are unavailable"
-        )
+        raise KafkaAdministrationError("Expected Kafka topics are unavailable")
 
     results = {}
 
     for name in sorted(names):
-
         topic = metadata.topics[name]
 
         if topic.error is not None:
+            raise KafkaAdministrationError(f"Topic metadata error: {name}")
 
-            raise KafkaAdministrationError(
-                f"Topic metadata error: {name}"
-            )
-
-        if set(topic.partitions) != set(
-            range(settings["partitions"])
-        ):
-
-            raise KafkaAdministrationError(
-                f"Partition configuration mismatch: {name}"
-            )
+        if set(topic.partitions) != set(range(settings["partitions"])):
+            raise KafkaAdministrationError(f"Partition configuration mismatch: {name}")
 
         for partition in topic.partitions.values():
-
             if partition.error is not None:
-
-                raise KafkaAdministrationError(
-                    f"Partition metadata error: {name}"
-                )
+                raise KafkaAdministrationError(f"Partition metadata error: {name}")
 
             if len(partition.replicas) != settings["replication_factor"]:
+                raise KafkaAdministrationError(f"Replication mismatch: {name}")
 
-                raise KafkaAdministrationError(
-                    f"Replication mismatch: {name}"
-                )
+            if partition.leader < 0 or partition.leader not in partition.isrs:
+                raise KafkaAdministrationError(f"Partition leader unavailable: {name}")
 
-            if (
-                partition.leader < 0
-                or partition.leader not in partition.isrs
-            ):
+        resource = ConfigResource(ResourceType.TOPIC, name)
 
-                raise KafkaAdministrationError(
-                    f"Partition leader unavailable: {name}"
-                )
-
-        resource = ConfigResource(
-            ResourceType.TOPIC,
-            name
-        )
-
-        configurations = admin.describe_configs(
-            [resource],
-            request_timeout=timeout
-        )[resource].result(timeout=timeout + 5)
+        configurations = admin.describe_configs([resource], request_timeout=timeout)[
+            resource
+        ].result(timeout=timeout + 5)
 
         for key, expected in settings["topic_config"].items():
-
-            if (
-                key not in configurations
-                or configurations[key].value != expected
-            ):
-
+            if key not in configurations or configurations[key].value != expected:
                 raise KafkaAdministrationError(
                     f"Topic configuration mismatch: {name}: {key}"
                 )
@@ -167,7 +118,7 @@ def verify_topics(admin, settings):
         results[name] = {
             "partitions": len(topic.partitions),
             "replication_factor": settings["replication_factor"],
-            "configuration": "VERIFIED"
+            "configuration": "VERIFIED",
         }
 
     return results
@@ -179,16 +130,11 @@ def ensure_topics(config=None):
 
     admin = create_admin(config)
 
-    statuses = create_missing_topics(
-        admin, settings
-    )
+    statuses = create_missing_topics(admin, settings)
 
-    results = verify_topics(
-        admin, settings
-    )
+    results = verify_topics(admin, settings)
 
     for name, result in results.items():
-
         result["status"] = statuses[name]
 
     return results

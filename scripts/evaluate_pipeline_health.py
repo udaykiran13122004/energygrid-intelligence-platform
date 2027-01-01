@@ -3,13 +3,12 @@
 import argparse
 import hashlib
 import json
-
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from src.monitoring.pipeline_health import build_pipeline_checks
 from src.monitoring.metrics import evaluate_measurement
+from src.monitoring.pipeline_health import build_pipeline_checks
 from src.monitoring.store import MonitoringStore
 from src.operations.db import OpsDatabase
 
@@ -33,9 +32,7 @@ def main():
     if snapshot["source_database"] != "energygrid_ops":
         raise RuntimeError("Incorrect source database.")
 
-    observed_at = datetime.fromisoformat(
-        snapshot["observed_at"]
-    )
+    observed_at = datetime.fromisoformat(snapshot["observed_at"])
 
     db = OpsDatabase()
 
@@ -59,32 +56,20 @@ def main():
         results = []
 
         with db.transaction() as conn:
-
             store = MonitoringStore(conn)
 
             for record in snapshot["runs"]:
-
                 run = dict(record)
 
-                for key in (
-                    "created_at", "started_at", "finished_at"
-                ):
-
+                for key in ("created_at", "started_at", "finished_at"):
                     if run[key] is not None:
-                        run[key] = datetime.fromisoformat(
-                            run[key]
-                        )
+                        run[key] = datetime.fromisoformat(run[key])
 
-                checks = build_pipeline_checks(
-                    run, observed_at
-                )
+                checks = build_pipeline_checks(run, observed_at)
 
-                evidence = (
-                    f"ops-main:{run['run_id']}:{digest}"
-                )
+                evidence = f"ops-main:{run['run_id']}:{digest}"
 
                 for check in checks:
-
                     store.register_rule(
                         check["rule_key"],
                         1,
@@ -115,8 +100,7 @@ def main():
     if len(first) != len(replay):
         raise RuntimeError("Pipeline evaluation replay mismatch.")
 
-    for original, repeated in zip(first, replay):
-
+    for original, repeated in zip(first, replay, strict=True):
         if (
             original["evaluation"]["evaluation_id"]
             != repeated["evaluation"]["evaluation_id"]
@@ -125,15 +109,11 @@ def main():
         ):
             raise RuntimeError("Monitoring replay failed.")
 
-    counts = Counter(
-        row["evaluation"]["result"]
-        for row in first
-    )
+    counts = Counter(row["evaluation"]["result"] for row in first)
 
     print("===== PIPELINE HEALTH EVALUATIONS =====")
 
     for item in first:
-
         row = item["evaluation"]
 
         print(

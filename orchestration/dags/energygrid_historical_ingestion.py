@@ -5,17 +5,12 @@ from pathlib import Path
 from shlex import quote
 
 import pendulum
-
-from airflow.sdk import DAG
-
 from airflow.providers.standard.operators.bash import BashOperator
-
+from airflow.sdk import DAG
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-PROJECT_PYTHON = quote(
-    str(PROJECT_ROOT / ".venv" / "bin" / "python")
-)
+PROJECT_PYTHON = quote(str(PROJECT_ROOT / ".venv" / "bin" / "python"))
 
 TASK_ENVIRONMENT = {
     "HOME": str(Path.home()),
@@ -29,35 +24,27 @@ TASK_ENVIRONMENT = {
 
 
 with DAG(
-
     dag_id="energygrid_historical_ingestion",
-
     description=(
         "Bounded historical EIA and weather extraction "
         "with PostgreSQL auditing and immutable blob storage."
     ),
-
     start_date=pendulum.datetime(
-        2026, 1, 1,
+        2026,
+        1,
+        1,
         tz="UTC",
     ),
-
     schedule=None,
-
     catchup=False,
-
     max_active_runs=1,
-
     max_active_tasks=1,
-
     is_paused_upon_creation=True,
-
     default_args={
         "owner": "energygrid",
         "retries": 0,
         "execution_timeout": timedelta(minutes=15),
     },
-
     tags=[
         "energygrid",
         "milestone-11",
@@ -66,7 +53,6 @@ with DAG(
         "storage",
         "audit",
     ],
-
 ) as dag:
 
     def historical_operation(task_id, operation):
@@ -74,9 +60,7 @@ with DAG(
         return BashOperator(
             task_id=task_id,
             bash_command=(
-                f"{PROJECT_PYTHON} "
-                "-m src.operations.historical_pipeline "
-                f"{operation}"
+                f"{PROJECT_PYTHON} -m src.operations.historical_pipeline {operation}"
             ),
             cwd=str(PROJECT_ROOT),
             env=TASK_ENVIRONMENT,

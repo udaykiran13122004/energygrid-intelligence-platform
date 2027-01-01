@@ -2,7 +2,6 @@
 
 import argparse
 import tempfile
-
 from pathlib import Path
 from uuid import UUID
 
@@ -12,10 +11,12 @@ from upload_incremental_snowflake import (
     sha256_file,
     snow_sql,
     validate_exports,
+    validate_sql_inventory,
 )
 
 
 def validate_remote_files(connection, run_id, validated):
+    validate_sql_inventory(run_id, validated)
 
     print("\n===== REMOTE FILE INTEGRITY VALIDATION =====")
 
@@ -24,11 +25,16 @@ def validate_remote_files(connection, run_id, validated):
     with tempfile.TemporaryDirectory(
         prefix="energygrid-stage-validation-"
     ) as temporary:
-
         root = Path(temporary)
 
-        for entry, local_path in validated:
+        require(
+            "'" not in str(root)
+            and chr(92) not in str(root)
+            and not any(ord(character) < 32 for character in str(root)),
+            "Unsafe temporary download directory",
+        )
 
+        for entry, local_path in validated:
             dataset = entry["dataset"]
 
             destination = root / dataset
@@ -38,10 +44,7 @@ def validate_remote_files(connection, run_id, validated):
                 exist_ok=True,
             )
 
-            remote_path = (
-                f"@{STAGE}/{run_id}/"
-                f"{dataset}/{local_path.name}"
-            )
+            remote_path = f"@{STAGE}/{run_id}/{dataset}/{local_path.name}"
 
             print(
                 f"\nDownloading: {dataset}",
@@ -50,15 +53,11 @@ def validate_remote_files(connection, run_id, validated):
 
             snow_sql(
                 connection,
-                f"GET {remote_path} "
-                f"'file://{destination}/' "
-                "PARALLEL = 4;",
+                f"GET {remote_path} 'file://{destination}/' PARALLEL = 4;",
             )
 
             downloaded_files = [
-                path
-                for path in destination.iterdir()
-                if path.is_file()
+                path for path in destination.iterdir() if path.is_file()
             ]
 
             require(
@@ -74,8 +73,7 @@ def validate_remote_files(connection, run_id, validated):
             )
 
             require(
-                downloaded.stat().st_size
-                == entry["size_bytes"],
+                downloaded.stat().st_size == entry["size_bytes"],
                 f"Remote file size mismatch: {dataset}",
             )
 
@@ -101,22 +99,20 @@ def validate_remote_files(connection, run_id, validated):
 
 
 def validate_staged_records(connection, run_id, validated):
+    validate_sql_inventory(run_id, validated)
 
     print("\n===== SNOWFLAKE STAGED RECORD VALIDATION =====")
 
     queries = []
 
     for entry, local_path in validated:
-
         dataset = entry["dataset"]
         expected = entry["record_count"]
 
-        remote_path = (
-            f"@{STAGE}/{run_id}/"
-            f"{dataset}/{local_path.name}"
-        )
+        remote_path = f"@{STAGE}/{run_id}/{dataset}/{local_path.name}"
 
         queries.append(
+            # Security: Validated inventory, stage paths and numeric fields.
             f"""
             SELECT
                 '{dataset}' AS DATASET,
@@ -143,13 +139,14 @@ def validate_staged_records(connection, run_id, validated):
                 FILE_FORMAT =>
                 'ENERGYGRID.M12_LANDING.M12_PARQUET_FORMAT'
             )
-            """
+            """  # noqa: S608
         )
 
     combined = "\nUNION ALL\n".join(queries)
 
     snow_sql(
         connection,
+        # Security: Combined SQL fragments generated from validated inventory.
         f"""
         ALTER SESSION SET TIMEZONE = 'UTC';
 
@@ -180,7 +177,7 @@ def validate_staged_records(connection, run_id, validated):
                 'FAILED'
             ) AS FINAL_STATUS
         FROM reconciliation;
-        """,
+        """,  # noqa: S608
     )
 
 
@@ -207,7 +204,7 @@ def main():
 
     run_id = str(UUID(args.run_id))
 
-    validated = validate_exports(
+    _, validated = validate_exports(
         run_id,
         args.manifest_sha256,
     )

@@ -2,15 +2,12 @@
 
 import os
 import re
-
-from datetime import datetime, date
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
 from src.investigation.contracts import Evidence
-
 from src.operations.db import OpsDatabase
-
 
 MAX_ROWS = 10
 
@@ -26,13 +23,11 @@ def database_for(database):
     previous = os.environ.get("ENERGYGRID_OPS_DATABASE")
 
     try:
-
         os.environ["ENERGYGRID_OPS_DATABASE"] = database
 
         db = OpsDatabase()
 
     finally:
-
         if previous is None:
             os.environ.pop("ENERGYGRID_OPS_DATABASE", None)
         else:
@@ -58,14 +53,9 @@ def database_for(database):
 
 def read_only(conn):
 
-    conn.execute(
-        "SET TRANSACTION ISOLATION LEVEL "
-        "REPEATABLE READ READ ONLY"
-    )
+    conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
 
-    conn.execute(
-        "SET LOCAL statement_timeout = '10s'"
-    )
+    conn.execute("SET LOCAL statement_timeout = '10s'")
 
 
 def json_value(value):
@@ -77,18 +67,10 @@ def json_value(value):
         return value.isoformat()
 
     if isinstance(value, dict):
-
-        return {
-            key: json_value(item)
-            for key, item in value.items()
-        }
+        return {key: json_value(item) for key, item in value.items()}
 
     if isinstance(value, list):
-
-        return [
-            json_value(item)
-            for item in value
-        ]
+        return [json_value(item) for item in value]
 
     return value
 
@@ -124,7 +106,6 @@ def read_incident(incident_id):
     db = database_for("energygrid_ops_test")
 
     with db.transaction() as conn:
-
         read_only(conn)
 
         row = conn.execute(
@@ -213,15 +194,15 @@ def read_incident(incident_id):
         "expected": {
             key: expected[key]
             for key in (
-                "metric_key", "operator",
-                "threshold", "unit",
+                "metric_key",
+                "operator",
+                "threshold",
+                "unit",
             )
             if key in expected
         },
         "observed": {
-            key: observed[key]
-            for key in ("value", "unit")
-            if key in observed
+            key: observed[key] for key in ("value", "unit") if key in observed
         },
         "source_system": row["source_system"],
         "source_evidence_key": row["evidence_key"],
@@ -268,12 +249,11 @@ def read_operations(incident_evidence):
     db = database_for("energygrid_ops")
 
     with db.transaction() as conn:
-
         read_only(conn)
 
-        now = conn.execute(
-            "SELECT CURRENT_TIMESTAMP AS observed_at"
-        ).fetchone()["observed_at"]
+        now = conn.execute("SELECT CURRENT_TIMESTAMP AS observed_at").fetchone()[
+            "observed_at"
+        ]
 
         run = conn.execute(
             """
@@ -297,15 +277,11 @@ def read_operations(incident_evidence):
             raise ValueError("Referenced operational run missing.")
 
         expected_target = (
-            f"operations.{run['pipeline_key']}."
-            f"{run['trigger_type'].lower()}"
+            f"operations.{run['pipeline_key']}.{run['trigger_type'].lower()}"
         )
 
         if expected_target != incident["target_key"]:
-
-            raise ValueError(
-                "Operational run does not match incident target."
-            )
+            raise ValueError("Operational run does not match incident target.")
 
         tasks = conn.execute(
             """

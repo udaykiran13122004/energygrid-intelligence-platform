@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-
 from pathlib import Path
 from uuid import UUID
 
@@ -50,10 +49,7 @@ def main():
 
     rows = payload["CORE"]
 
-    if (
-        len(rows) != len(DATASETS)
-        or {row["DATASET"] for row in rows} != set(DATASETS)
-    ):
+    if len(rows) != len(DATASETS) or {row["DATASET"] for row in rows} != set(DATASETS):
         raise RuntimeError("Unexpected core dataset inventory.")
 
     content = json.dumps(
@@ -78,11 +74,9 @@ def main():
     total = 0
 
     for row in sorted(rows, key=lambda item: item["DATASET"]):
-
         print("\nDataset:", row["DATASET"])
 
         for key, value in row.items():
-
             if key != "DATASET":
                 print(f"  {key}: {value}")
 

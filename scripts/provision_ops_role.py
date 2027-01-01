@@ -8,16 +8,11 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
-ADMIN_PASSWORD_FILE = (
-    ROOT / ".secrets" / "energygrid-postgres-password"
-)
+ADMIN_PASSWORD_FILE = ROOT / ".secrets" / "energygrid-postgres-password"
 
-APP_PASSWORD_FILE = (
-    ROOT / ".secrets" / "energygrid-ops-app-password"
-)
+APP_PASSWORD_FILE = ROOT / ".secrets" / "energygrid-ops-app-password"
 
 APP_ROLE = "energygrid_ops_app"
 
@@ -31,29 +26,16 @@ CONNECTION_SETTINGS = {
 
 def get_application_password():
 
-    APP_PASSWORD_FILE.parent.mkdir(
-        parents=True,
-        exist_ok=True
-    )
+    APP_PASSWORD_FILE.parent.mkdir(parents=True, exist_ok=True)
 
     subprocess.run(
-        [
-            "git",
-            "check-ignore",
-            "-q",
-            str(APP_PASSWORD_FILE.relative_to(ROOT))
-        ],
+        ["git", "check-ignore", "-q", str(APP_PASSWORD_FILE.relative_to(ROOT))],
         cwd=ROOT,
-        check=True
+        check=True,
     )
 
     if not APP_PASSWORD_FILE.exists():
-
-        fd = os.open(
-            APP_PASSWORD_FILE,
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-            0o600
-        )
+        fd = os.open(APP_PASSWORD_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 
         with os.fdopen(fd, "w", encoding="utf-8") as file:
             file.write(secrets.token_urlsafe(32))
@@ -65,9 +47,7 @@ def get_application_password():
 
     os.chmod(APP_PASSWORD_FILE, 0o600)
 
-    password = APP_PASSWORD_FILE.read_text(
-        encoding="utf-8"
-    ).strip()
+    password = APP_PASSWORD_FILE.read_text(encoding="utf-8").strip()
 
     if not password:
         raise RuntimeError("Application password is empty.")
@@ -77,17 +57,14 @@ def get_application_password():
 
 def provision_role(password):
 
-    admin_password = ADMIN_PASSWORD_FILE.read_text(
-        encoding="utf-8"
-    ).strip()
+    admin_password = ADMIN_PASSWORD_FILE.read_text(encoding="utf-8").strip()
 
     with psycopg.connect(
         **CONNECTION_SETTINGS,
         user="energygrid_admin",
         password=admin_password,
-        application_name="energygrid-role-provisioning"
+        application_name="energygrid-role-provisioning",
     ) as conn:
-
         existing_role = conn.execute(
             """
             SELECT
@@ -101,11 +78,10 @@ def provision_role(password):
             FROM pg_roles
             WHERE rolname = %s
             """,
-            (APP_ROLE,)
+            (APP_ROLE,),
         ).fetchone()
 
         if existing_role is None:
-
             conn.execute(
                 sql.SQL("""
                     CREATE ROLE {}
@@ -116,34 +92,24 @@ def provision_role(password):
                     NOCREATEROLE
                     NOREPLICATION
                     NOBYPASSRLS
-                """).format(
-                    sql.Identifier(APP_ROLE)
-                )
+                """).format(sql.Identifier(APP_ROLE))
             )
 
             print("Application login role created.")
 
-        elif existing_role != (
-            True, True, False, False,
-            False, False, False
-        ):
-            raise RuntimeError(
-                "Existing application role has unexpected privileges."
-            )
+        elif existing_role != (True, True, False, False, False, False, False):
+            raise RuntimeError("Existing application role has unexpected privileges.")
 
         else:
             print("Existing application role validated.")
 
         verifier = conn.pgconn.encrypt_password(
-            password.encode("utf-8"),
-            APP_ROLE.encode("utf-8"),
-            b"scram-sha-256"
+            password.encode("utf-8"), APP_ROLE.encode("utf-8"), b"scram-sha-256"
         ).decode("ascii")
 
         conn.execute(
             sql.SQL("ALTER ROLE {} PASSWORD {}").format(
-                sql.Identifier(APP_ROLE),
-                sql.Literal(verifier)
+                sql.Identifier(APP_ROLE), sql.Literal(verifier)
             )
         )
 
@@ -164,14 +130,12 @@ def validate_application_access(password):
         **CONNECTION_SETTINGS,
         user=APP_ROLE,
         password=password,
-        application_name="energygrid-application-validation"
+        application_name="energygrid-application-validation",
     ) as conn:
-
         checks = {
             "Correct application identity": """
                 SELECT current_user = 'energygrid_ops_app'
             """,
-
             "Writer role inherited": """
                 SELECT pg_has_role(
                     current_user,
@@ -179,7 +143,6 @@ def validate_application_access(password):
                     'USAGE'
                 )
             """,
-
             "No elevated role privileges": """
                 SELECT NOT (
                     rolsuper
@@ -191,7 +154,6 @@ def validate_application_access(password):
                 FROM pg_roles
                 WHERE rolname = current_user
             """,
-
             "Pipeline read access": """
                 SELECT has_table_privilege(
                     current_user,
@@ -199,7 +161,6 @@ def validate_application_access(password):
                     'SELECT'
                 )
             """,
-
             "Pipeline insert access": """
                 SELECT has_table_privilege(
                     current_user,
@@ -207,7 +168,6 @@ def validate_application_access(password):
                     'INSERT'
                 )
             """,
-
             "Pipeline update access": """
                 SELECT has_table_privilege(
                     current_user,
@@ -215,7 +175,6 @@ def validate_application_access(password):
                     'UPDATE'
                 )
             """,
-
             "Pipeline deletion blocked": """
                 SELECT NOT has_table_privilege(
                     current_user,
@@ -223,7 +182,6 @@ def validate_application_access(password):
                     'DELETE'
                 )
             """,
-
             "Audit event insertion allowed": """
                 SELECT has_table_privilege(
                     current_user,
@@ -231,7 +189,6 @@ def validate_application_access(password):
                     'INSERT'
                 )
             """,
-
             "Audit modification blocked": """
                 SELECT NOT has_table_privilege(
                     current_user,
@@ -239,7 +196,6 @@ def validate_application_access(password):
                     'UPDATE'
                 )
             """,
-
             "Audit deletion blocked": """
                 SELECT NOT has_table_privilege(
                     current_user,
@@ -247,7 +203,6 @@ def validate_application_access(password):
                     'DELETE'
                 )
             """,
-
             "Schema migration modification blocked": """
                 SELECT NOT has_table_privilege(
                     current_user,
@@ -258,13 +213,10 @@ def validate_application_access(password):
         }
 
         for name, query in checks.items():
-
             result = conn.execute(query).fetchone()[0]
 
             if result is not True:
-                raise RuntimeError(
-                    f"Access validation failed: {name}"
-                )
+                raise RuntimeError(f"Access validation failed: {name}")
 
             print(f"PASSED: {name}")
 
@@ -275,10 +227,7 @@ def validate_application_access(password):
 
         print("Pipeline records currently registered:", count)
 
-        print(
-            f"ACCESS VALIDATION: "
-            f"{len(checks)}/{len(checks)} PASSED"
-        )
+        print(f"ACCESS VALIDATION: {len(checks)}/{len(checks)} PASSED")
 
 
 def main():

@@ -3,10 +3,8 @@
 import json
 import re
 import subprocess
-
 from datetime import date
 from uuid import UUID
-
 
 DATASETS = {
     "fuel_observations": "PERIOD_END_UTC",
@@ -27,15 +25,15 @@ def monitoring_query(run_id, window_start, window_end):
     if end <= start:
         raise ValueError("Invalid monitoring window.")
 
-    batch_key = (
-        f"energygrid_incremental_pipeline:{start}:{end}"
-    )
+    batch_key = f"energygrid_incremental_pipeline:{start}:{end}"
 
     queries = []
 
     for dataset, column in DATASETS.items():
-
-        queries.append(f"""
+        # Identifiers come from the internal DATASETS mapping.
+        # UUID and date values are normalized before interpolation.
+        queries.append(
+            f"""
         SELECT
             '{dataset}' AS DATASET,
             COUNT(*) AS RECORD_COUNT,
@@ -62,15 +60,14 @@ def monitoring_query(run_id, window_start, window_end):
             ) AS LATEST_OBSERVATION
         FROM ENERGYGRID.M12_CORE.{dataset.upper()}
         WHERE SOURCE_RUN_ID = '{run_id}'
-        """)
+        """  # noqa: S608
+        )
 
     core_query = "\nUNION ALL\n".join(queries)
 
-    table_names = ", ".join(
-        f"'{name.upper()}'"
-        for name in DATASETS
-    )
+    table_names = ", ".join(f"'{name.upper()}'" for name in DATASETS)
 
+    # SQL fragments use controlled identifiers and normalized values.
     return f"""
 USE SECONDARY ROLES NONE;
 
@@ -123,7 +120,7 @@ SELECT TO_JSON(OBJECT_CONSTRUCT_KEEP_NULL(
     'DATASET_AUDIT', (SELECT ARRAY_AGG(ITEM) FROM audit_objects),
     'SCHEMA', (SELECT ARRAY_AGG(ITEM) FROM column_objects)
 )) AS MONITORING_PAYLOAD;
-"""
+"""  # noqa: S608
 
 
 def extract_payload(output):
@@ -135,14 +132,11 @@ def extract_payload(output):
     def inspect(value):
 
         if isinstance(value, list):
-
             for item in value:
                 inspect(item)
 
         elif isinstance(value, dict):
-
             if "MONITORING_PAYLOAD" in value:
-
                 payload = value["MONITORING_PAYLOAD"]
 
                 if isinstance(payload, str):
@@ -154,7 +148,6 @@ def extract_payload(output):
                 found.append(payload)
 
             else:
-
                 for item in value.values():
                     inspect(item)
 
@@ -164,25 +157,20 @@ def extract_payload(output):
         r"(?m)^[ \t]*(?=[{\[])",
         output,
     ):
-
         position = match.end()
 
         if position < end:
             continue
 
         try:
-            value, end = decoder.raw_decode(
-                output, position
-            )
+            value, end = decoder.raw_decode(output, position)
         except json.JSONDecodeError:
             continue
 
         inspect(value)
 
     if len(found) != 1:
-        raise RuntimeError(
-            "Expected exactly one Snowflake monitoring payload."
-        )
+        raise RuntimeError("Expected exactly one Snowflake monitoring payload.")
 
     return found[0]
 
@@ -194,18 +182,22 @@ def collect_snapshot(
     window_end,
 ):
 
-    query = monitoring_query(
-        run_id, window_start, window_end
-    )
+    query = monitoring_query(run_id, window_start, window_end)
 
     process = subprocess.run(
         [
-            "snow", "sql",
-            "--connection", connection,
-            "--role", "ENERGYGRID_ENGINEER",
-            "--warehouse", "ENERGYGRID_WH",
-            "--format", "JSON",
-            "--query", query,
+            "snow",
+            "sql",
+            "--connection",
+            connection,
+            "--role",
+            "ENERGYGRID_ENGINEER",
+            "--warehouse",
+            "ENERGYGRID_WH",
+            "--format",
+            "JSON",
+            "--query",
+            query,
         ],
         capture_output=True,
         text=True,
@@ -214,9 +206,6 @@ def collect_snapshot(
     )
 
     if process.returncode != 0:
-        raise RuntimeError(
-            f"Snowflake CLI failed with exit code "
-            f"{process.returncode}."
-        )
+        raise RuntimeError(f"Snowflake CLI failed with exit code {process.returncode}.")
 
     return extract_payload(process.stdout)

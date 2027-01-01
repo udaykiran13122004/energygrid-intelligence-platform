@@ -1,24 +1,21 @@
 """PostgreSQL-tracked Snowflake and dbt orchestration."""
 
-import os
 import argparse
 import hashlib
-
+import os
 from pathlib import Path
 
-from src.operations.db import OpsDatabase
-from src.operations.runs import PipelineRunStore
-from src.operations.completion import RunCompletionStore
 from src.operations.artifacts import ArtifactCheckpointStore
-from src.operations.orchestration import TrackedPipeline
-
+from src.operations.completion import RunCompletionStore
+from src.operations.db import OpsDatabase
 from src.operations.dbt_runtime import (
     DEFAULT_TRANSFER_RUN_ID,
     execute_dbt,
-    validate_transfer_output,
     validate_build_artifacts,
+    validate_transfer_output,
 )
-
+from src.operations.orchestration import TrackedPipeline
+from src.operations.runs import PipelineRunStore
 
 PIPELINE_KEY = "energygrid_dbt_transformation"
 
@@ -26,10 +23,7 @@ PIPELINE_NAME = "EnergyGrid Snowflake dbt Transformation"
 
 TRANSFER_RUN_ID = DEFAULT_TRANSFER_RUN_ID
 
-RUN_ROOT = (
-    Path.home()
-    / ".local/share/energygrid-dbt/runs"
-)
+RUN_ROOT = Path.home() / ".local/share/energygrid-dbt/runs"
 
 REQUIRED_TASKS = [
     "validate_transfer",
@@ -47,15 +41,12 @@ REQUIRED_CHECKS = [
 def initialize(db, external_run_id):
 
     with db.transaction() as conn:
-
         store = PipelineRunStore(conn)
 
         store.register_pipeline(
             pipeline_key=PIPELINE_KEY,
             pipeline_name=PIPELINE_NAME,
-            description=(
-                "Audited Snowflake and dbt transformations"
-            ),
+            description=("Audited Snowflake and dbt transformations"),
         )
 
         run, created = store.create_run(
@@ -67,16 +58,10 @@ def initialize(db, external_run_id):
         )
 
         if run["status"] == "QUEUED":
-
             store.start_run(run["run_id"])
 
-        elif run["status"] not in {
-            "RUNNING", "SUCCEEDED"
-        }:
-
-            raise RuntimeError(
-                "Existing run cannot be resumed."
-            )
+        elif run["status"] not in {"RUNNING", "SUCCEEDED"}:
+            raise RuntimeError("Existing run cannot be resumed.")
 
         run_id = run["run_id"]
 
@@ -88,7 +73,6 @@ def initialize(db, external_run_id):
 def load_run(db, external_run_id):
 
     with db.transaction() as conn:
-
         run = conn.execute(
             """
             SELECT
@@ -108,34 +92,22 @@ def load_run(db, external_run_id):
         ).fetchone()
 
     if run is None:
-
-        raise RuntimeError(
-            "Operational pipeline run not found."
-        )
+        raise RuntimeError("Operational pipeline run not found.")
 
     if run["source_transfer_run_id"] != TRANSFER_RUN_ID:
-
-        raise RuntimeError(
-            "Persisted source transfer mismatch."
-        )
+        raise RuntimeError("Persisted source transfer mismatch.")
 
     return run
 
 
 def attempt_directory(run_id, stage, attempt_number):
 
-    return (
-        RUN_ROOT
-        / str(run_id)
-        / stage
-        / f"attempt-{attempt_number}"
-    )
+    return RUN_ROOT / str(run_id) / stage / f"attempt-{attempt_number}"
 
 
 def successful_attempt(db, run_id, task_key):
 
     with db.transaction() as conn:
-
         attempt = conn.execute(
             """
             SELECT attempt_number, status
@@ -148,14 +120,8 @@ def successful_attempt(db, run_id, task_key):
             (run_id, task_key),
         ).fetchone()
 
-    if (
-        attempt is None
-        or attempt["status"] != "SUCCEEDED"
-    ):
-
-        raise RuntimeError(
-            f"Required dependency not successful: {task_key}"
-        )
+    if attempt is None or attempt["status"] != "SUCCEEDED":
+        raise RuntimeError(f"Required dependency not successful: {task_key}")
 
     return attempt["attempt_number"]
 
@@ -172,16 +138,10 @@ def register_file(
     path = Path(path)
 
     if path.is_symlink() or not path.is_file():
-
-        raise RuntimeError(
-            "Required artifact file unavailable."
-        )
+        raise RuntimeError("Required artifact file unavailable.")
 
     with path.open("rb") as file:
-
-        checksum = hashlib.file_digest(
-            file, "sha256"
-        ).hexdigest()
+        checksum = hashlib.file_digest(file, "sha256").hexdigest()
 
     store = ArtifactCheckpointStore(conn)
 
@@ -197,9 +157,7 @@ def register_file(
     )
 
 
-def validate_transfer(
-    db, run_id, attempt_number
-):
+def validate_transfer(db, run_id, attempt_number):
 
     directory = attempt_directory(
         run_id,
@@ -226,13 +184,9 @@ def validate_transfer(
     }
 
     if metrics != expected:
-
-        raise RuntimeError(
-            "Historical transfer baseline mismatch."
-        )
+        raise RuntimeError("Historical transfer baseline mismatch.")
 
     with db.transaction() as conn:
-
         register_file(
             conn,
             run_id,
@@ -259,12 +213,9 @@ def validate_transfer(
 
 def build(db, run_id, attempt_number):
 
-    successful_attempt(
-        db, run_id, "validate_transfer"
-    )
+    successful_attempt(db, run_id, "validate_transfer")
 
     with db.transaction() as conn:
-
         gate = conn.execute(
             """
             SELECT result
@@ -281,10 +232,7 @@ def build(db, run_id, attempt_number):
         ).fetchone()
 
     if gate is None or gate["result"] != "PASSED":
-
-        raise RuntimeError(
-            "Transfer quality gate not satisfied."
-        )
+        raise RuntimeError("Transfer quality gate not satisfied.")
 
     directory = attempt_directory(
         run_id,
@@ -299,7 +247,6 @@ def build(db, run_id, attempt_number):
     )
 
     with db.transaction() as conn:
-
         store = RunCompletionStore(conn)
 
         store.record_quality_check(
@@ -316,13 +263,9 @@ def build(db, run_id, attempt_number):
     print("DBT BUILD EXECUTION: PASSED")
 
 
-def verify_artifacts(
-    db, run_id, attempt_number
-):
+def verify_artifacts(db, run_id, attempt_number):
 
-    build_attempt = successful_attempt(
-        db, run_id, "build"
-    )
+    build_attempt = successful_attempt(db, run_id, "build")
 
     directory = attempt_directory(
         run_id,
@@ -336,7 +279,6 @@ def verify_artifacts(
     )
 
     with db.transaction() as conn:
-
         register_file(
             conn,
             run_id,
@@ -375,9 +317,7 @@ def verify_artifacts(
                 "unsuccessful_operations": 0,
             },
             observed_value=summary,
-            message=(
-                "Manifest and run results reconciled."
-            ),
+            message=("Manifest and run results reconciled."),
         )
 
     print("===== DBT EXECUTION SUMMARY =====")
@@ -419,22 +359,16 @@ def main():
 
     args = parser.parse_args()
 
-    external_run_id = os.environ.get(
-        "ENERGYGRID_AIRFLOW_RUN_ID"
-    )
+    external_run_id = os.environ.get("ENERGYGRID_AIRFLOW_RUN_ID")
 
     if not external_run_id:
-
-        raise RuntimeError(
-            "Airflow run identifier is required."
-        )
+        raise RuntimeError("Airflow run identifier is required.")
 
     db = OpsDatabase()
 
     pipeline = TrackedPipeline(db)
 
     if args.stage == "initialize":
-
         initialize(db, external_run_id)
         return
 
@@ -445,9 +379,7 @@ def main():
     print("Operational run ID:", run_id)
 
     try:
-
         if args.stage == "finalize":
-
             pipeline.finish_success(
                 run_id,
                 required_tasks=REQUIRED_TASKS,
@@ -455,7 +387,6 @@ def main():
             )
 
         else:
-
             attempt_number = int(
                 os.environ.get(
                     "ENERGYGRID_AIRFLOW_TRY_NUMBER",
@@ -464,10 +395,7 @@ def main():
             )
 
             if attempt_number < 1:
-
-                raise ValueError(
-                    "Invalid attempt number."
-                )
+                raise ValueError("Invalid attempt number.")
 
             actions = {
                 "validate_transfer": validate_transfer,
@@ -479,28 +407,18 @@ def main():
                 run_id=run_id,
                 task_key=args.stage,
                 attempt_number=attempt_number,
-                action=lambda: actions[args.stage](
-                    db, run_id, attempt_number
-                ),
+                action=lambda: actions[args.stage](db, run_id, attempt_number),
             )
 
     except Exception:
-
         try:
-
-            current = load_run(
-                db, external_run_id
-            )
+            current = load_run(db, external_run_id)
 
             if current["status"] == "RUNNING":
-
                 pipeline.finish_failure(run_id)
 
         except Exception:
-
-            print(
-                "Failure finalization pending recovery."
-            )
+            print("Failure finalization pending recovery.")
 
         raise
 

@@ -1,18 +1,18 @@
 """Resolve the Airflow metadata connection URI at runtime."""
 
+import sys
 from pathlib import Path
 from urllib.parse import quote
-import sys
-
 
 ROOT = Path(__file__).resolve().parents[2]
 
 password = (
-    ROOT / ".secrets" / "energygrid-airflow-password"
-).read_text(encoding="utf-8").strip()
+    (ROOT / ".secrets" / "energygrid-airflow-password")
+    .read_text(encoding="utf-8")
+    .strip()
+)
 
 if not password:
-
     raise RuntimeError("Airflow database password is empty.")
 
 uri = (

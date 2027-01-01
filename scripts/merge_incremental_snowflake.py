@@ -1,28 +1,27 @@
 """Merge validated incremental datasets into current-state Snowflake tables."""
 
 import argparse
-import json
 import subprocess
 import tempfile
-
 from pathlib import Path
 from uuid import UUID
-
-from upload_incremental_snowflake import (
-    require,
-    validate_exports,
-)
 
 from load_incremental_snowflake import (
     LANDING_SCHEMA,
     METADATA_COLUMNS,
 )
-
 from reconcile_incremental_snowflake import (
     generate_reconciliation,
     sql_literal,
 )
-
+from upload_incremental_snowflake import (
+    require,
+    validate_exports,
+    validate_manifest_inventory_consistency,
+    validate_sql_entry_metadata,
+    validate_sql_manifest_metadata,
+    validate_transfer_manifest_hash,
+)
 
 CORE_SCHEMA = "ENERGYGRID.M12_CORE"
 AUDIT_SCHEMA = "ENERGYGRID.M12_AUDIT"
@@ -36,6 +35,8 @@ LINEAGE_COLUMNS = {
 
 
 def generate_dataset_sql(run_id, manifest, entry, path):
+    validate_sql_manifest_metadata(run_id, manifest)
+    validate_sql_entry_metadata(run_id, entry, path)
 
     dataset = entry["dataset"]
     expected = entry["record_count"]
@@ -45,10 +46,9 @@ def generate_dataset_sql(run_id, manifest, entry, path):
 
     run = sql_literal(run_id)
 
-    file_suffix = sql_literal(
-        f"{run_id}/{entry['relative_path']}"
-    )
+    file_suffix = sql_literal(f"{run_id}/{entry['relative_path']}")
 
+    # Security: Allowlisted dataset identifier and escaped source literals.
     source = f"""
         SELECT *
         FROM {landing}
@@ -57,12 +57,11 @@ def generate_dataset_sql(run_id, manifest, entry, path):
               TRANSFER_FILE_NAME,
               {file_suffix}
           )
-    """
+    """  # noqa: S608
 
-    columns = [
-        column["name"].upper()
-        for column in entry["columns"]
-    ] + list(METADATA_COLUMNS)
+    columns = [column["name"].upper() for column in entry["columns"]] + list(
+        METADATA_COLUMNS
+    )
 
     require(
         "RECORD_KEY" in columns,
@@ -70,9 +69,7 @@ def generate_dataset_sql(run_id, manifest, entry, path):
     )
 
     hash_column = (
-        "ANALYTICS_SHA256"
-        if dataset.startswith("hourly_")
-        else "PAYLOAD_SHA256"
+        "ANALYTICS_SHA256" if dataset.startswith("hourly_") else "PAYLOAD_SHA256"
     )
 
     require(
@@ -81,37 +78,37 @@ def generate_dataset_sql(run_id, manifest, entry, path):
     )
 
     business_columns = [
-        column for column in columns
+        column
+        for column in columns
         if column not in LINEAGE_COLUMNS
         and column not in METADATA_COLUMNS
         and column not in {"RECORD_KEY", hash_column}
     ]
 
     business_mismatch = " OR ".join(
-        f"NOT EQUAL_NULL(t.{column}, s.{column})"
-        for column in business_columns
+        f"NOT EQUAL_NULL(t.{column}, s.{column})" for column in business_columns
     )
 
     updates = ",\n".join(
-        f"{column} = s.{column}"
-        for column in columns
-        if column != "RECORD_KEY"
+        f"{column} = s.{column}" for column in columns if column != "RECORD_KEY"
     )
 
     inserts = ", ".join(columns)
 
-    values = ", ".join(
-        f"s.{column}"
-        for column in columns
+    values = ", ".join(f"s.{column}" for column in columns)
+
+    reconciliation = (
+        generate_reconciliation(
+            run_id,
+            manifest,
+            entry,
+            path,
+        )
+        .strip()
+        .rstrip(";")
     )
 
-    reconciliation = generate_reconciliation(
-        run_id,
-        manifest,
-        entry,
-        path,
-    ).strip().rstrip(";")
-
+    # Security: Validated dataset metadata, columns and numeric fields.
     return f"""
 
 -- Validate the persisted dataset audit.
@@ -122,9 +119,9 @@ WHERE TRANSFER_RUN_ID = {run}
   AND DATASET = {sql_literal(dataset)}
   AND TARGET_TABLE = {sql_literal(landing)}
   AND RELATIVE_FILE_PATH =
-      {sql_literal(entry['relative_path'])}
-  AND FILE_SHA256 = {sql_literal(entry['sha256'])}
-  AND FILE_SIZE_BYTES = {entry['size_bytes']}
+      {sql_literal(entry["relative_path"])}
+  AND FILE_SHA256 = {sql_literal(entry["sha256"])}
+  AND FILE_SIZE_BYTES = {entry["size_bytes"]}
   AND EXPECTED_RECORDS = {expected}
   AND LOADED_RECORDS = {expected}
   AND STAGED_RECORDS = {expected}
@@ -286,17 +283,44 @@ WHERE t.RECORD_KEY IS NULL
 IF (n > 0) THEN
     RAISE merge_validation_failed;
 END IF;
-"""
+"""  # noqa: S608
+
+
+def validate_merge_sql_boundary(query):
+    require(
+        isinstance(query, str) and query.count("$$") == 2,
+        "Invalid MERGE SQL delimiter count",
+    )
+
+    opening, body, closing = query.split("$$")
+
+    require(
+        opening.rstrip().endswith("EXECUTE IMMEDIATE"),
+        "Invalid MERGE SQL opening boundary",
+    )
+
+    require(
+        closing.lstrip().startswith(";"),
+        "Invalid MERGE SQL closing boundary",
+    )
+
+    require(
+        bool(body.strip()),
+        "Empty MERGE SQL block",
+    )
+
+    return query
 
 
 def generate_sql(run_id, manifest_hash, manifest, validated):
 
+    validate_sql_manifest_metadata(run_id, manifest)
+    validate_transfer_manifest_hash(manifest_hash)
+    validate_manifest_inventory_consistency(run_id, manifest, validated)
+
     run = sql_literal(run_id)
 
-    expected_records = sum(
-        entry["record_count"]
-        for entry, _ in validated
-    )
+    expected_records = sum(entry["record_count"] for entry, _ in validated)
 
     dataset_sql = "\n".join(
         generate_dataset_sql(
@@ -308,7 +332,8 @@ def generate_sql(run_id, manifest_hash, manifest, validated):
         for entry, path in validated
     )
 
-    return f"""
+    # Security: Validated inventory and enforced SQL delimiter boundary.
+    return validate_merge_sql_boundary(f"""
 USE ROLE ENERGYGRID_ENGINEER;
 USE SECONDARY ROLES NONE;
 USE WAREHOUSE ENERGYGRID_WH;
@@ -398,7 +423,7 @@ SELECT
     SUM(EXPECTED_UPDATES) AS EXPECTED_UPDATES,
     SUM(EXPECTED_UNCHANGED) AS EXPECTED_UNCHANGED
 FROM M12_MERGE_METRICS;
-"""
+""")  # noqa: S608
 
 
 def main():
@@ -414,16 +439,9 @@ def main():
 
     run_id = str(UUID(args.run_id))
 
-    validated = validate_exports(
+    manifest, validated = validate_exports(
         run_id,
         args.manifest_sha256,
-    )
-
-    manifest = json.loads(
-        (
-            validated[0][1].parent.parent
-            / "transfer_manifest.json"
-        ).read_text(encoding="utf-8")
     )
 
     require(
@@ -449,10 +467,7 @@ def main():
         print("CORE TABLES MODIFIED: NO")
         return
 
-    with tempfile.TemporaryDirectory(
-        prefix="energygrid-merge-"
-    ) as temporary:
-
+    with tempfile.TemporaryDirectory(prefix="energygrid-merge-") as temporary:
         path = Path(temporary) / "incremental_merge.sql"
 
         path.write_text(

@@ -1,20 +1,19 @@
 import json
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 from src.investigation.contracts import Evidence
 from src.investigation.orchestrator import InvestigationOrchestrator
-from src.investigation.repository import InvestigationBudgetError
 from src.investigation.providers.ollama import ProviderConnectionError
-
+from src.investigation.repository import InvestigationBudgetError
 
 INCIDENT_ID = "incident-fixture-001"
 EVALUATION_ID = "evaluation-fixture-001"
 
 
 def make_evidence():
-    observed_at = datetime(2026, 12, 31, tzinfo=timezone.utc)
+    observed_at = datetime(2026, 12, 31, tzinfo=UTC)
 
     primary = Evidence.create(
         "MONITORING",
@@ -185,40 +184,43 @@ class FakeRepository:
 
 
 class InvestigationOrchestratorTests(unittest.TestCase):
-
     def setUp(self):
         self.evidence, self.primary = make_evidence()
-        self.known_keys = {
-            item.evidence_key for item in self.evidence
-        }
+        self.known_keys = {item.evidence_key for item in self.evidence}
 
         self.analysis = {
-            "observations": [{
-                "statement": "The monitoring incident is open.",
-                "evidence_keys": [self.primary.evidence_key],
-            }],
-            "hypotheses": [{
-                "statement": "Further operational review may be required.",
-                "evidence_keys": [self.primary.evidence_key],
-                "confidence": "LOW",
-            }],
-            "missing_evidence": [
-                "Worker-level execution logs are unavailable."
+            "observations": [
+                {
+                    "statement": "The monitoring incident is open.",
+                    "evidence_keys": [self.primary.evidence_key],
+                }
             ],
+            "hypotheses": [
+                {
+                    "statement": "Further operational review may be required.",
+                    "evidence_keys": [self.primary.evidence_key],
+                    "confidence": "LOW",
+                }
+            ],
+            "missing_evidence": ["Worker-level execution logs are unavailable."],
         }
 
         self.recommendations = {
-            "recommendations": [{
-                "action": "Review worker execution logs.",
-                "evidence_keys": [self.primary.evidence_key],
-                "requires_human_approval": True,
-            }],
+            "recommendations": [
+                {
+                    "action": "Review worker execution logs.",
+                    "evidence_keys": [self.primary.evidence_key],
+                    "requires_human_approval": True,
+                }
+            ],
         }
 
-        self.provider = FakeProvider([
-            json.dumps(self.analysis),
-            json.dumps(self.recommendations),
-        ])
+        self.provider = FakeProvider(
+            [
+                json.dumps(self.analysis),
+                json.dumps(self.recommendations),
+            ]
+        )
 
         self.repository = FakeRepository()
 
@@ -247,9 +249,7 @@ class InvestigationOrchestratorTests(unittest.TestCase):
         return result, incident_reader, operations_reader
 
     def test_successful_investigation(self):
-        result, incident_reader, operations_reader = (
-            self.run_investigation()
-        )
+        result, incident_reader, operations_reader = self.run_investigation()
 
         self.assertEqual(result["status"], "SUCCEEDED")
         self.assertEqual(result["evidence_count"], 6)
@@ -274,9 +274,9 @@ class InvestigationOrchestratorTests(unittest.TestCase):
         )
         self.assertFalse(recommendation_schema["additionalProperties"])
 
-        recommendation_item = (
-            recommendation_schema["properties"]["recommendations"]["items"]
-        )
+        recommendation_item = recommendation_schema["properties"]["recommendations"][
+            "items"
+        ]
         self.assertIn(
             "requires_human_approval",
             recommendation_item["required"],
@@ -303,14 +303,14 @@ class InvestigationOrchestratorTests(unittest.TestCase):
 
     def test_invalid_analysis_evidence_reference_fails_audit(self):
         invalid_analysis = dict(self.analysis)
-        invalid_analysis["observations"] = [{
-            "statement": "Unsupported claim.",
-            "evidence_keys": ["E-invented-reference"],
-        }]
-
-        self.provider.responses = [
-            json.dumps(invalid_analysis)
+        invalid_analysis["observations"] = [
+            {
+                "statement": "Unsupported claim.",
+                "evidence_keys": ["E-invented-reference"],
+            }
         ]
+
+        self.provider.responses = [json.dumps(invalid_analysis)]
 
         with (
             patch(
@@ -321,13 +321,13 @@ class InvestigationOrchestratorTests(unittest.TestCase):
                 "src.investigation.orchestrator.read_operations",
                 return_value=self.evidence[2:],
             ),
+            self.assertRaises(ValueError),
         ):
-            with self.assertRaises(ValueError):
-                self.orchestrator.investigate(
-                    INCIDENT_ID,
-                    EVALUATION_ID,
-                    "request-invalid-analysis",
-                )
+            self.orchestrator.investigate(
+                INCIDENT_ID,
+                EVALUATION_ID,
+                "request-invalid-analysis",
+            )
 
         calls = list(self.repository.model_calls.values())
 
@@ -350,13 +350,13 @@ class InvestigationOrchestratorTests(unittest.TestCase):
                 "src.investigation.orchestrator.read_operations",
                 return_value=self.evidence[2:],
             ),
+            self.assertRaises(ValueError),
         ):
-            with self.assertRaises(ValueError):
-                self.orchestrator.investigate(
-                    INCIDENT_ID,
-                    EVALUATION_ID,
-                    "request-invalid-json",
-                )
+            self.orchestrator.investigate(
+                INCIDENT_ID,
+                EVALUATION_ID,
+                "request-invalid-json",
+            )
 
         call = next(iter(self.repository.model_calls.values()))
 
@@ -364,9 +364,7 @@ class InvestigationOrchestratorTests(unittest.TestCase):
         self.assertEqual(self.repository.case["status"], "FAILED")
 
     def test_provider_connection_failure_is_audited(self):
-        self.provider.responses = [
-            ProviderConnectionError("Provider unavailable.")
-        ]
+        self.provider.responses = [ProviderConnectionError("Provider unavailable.")]
 
         with (
             patch(
@@ -377,13 +375,13 @@ class InvestigationOrchestratorTests(unittest.TestCase):
                 "src.investigation.orchestrator.read_operations",
                 return_value=self.evidence[2:],
             ),
+            self.assertRaises(ProviderConnectionError),
         ):
-            with self.assertRaises(ProviderConnectionError):
-                self.orchestrator.investigate(
-                    INCIDENT_ID,
-                    EVALUATION_ID,
-                    "request-provider-failure",
-                )
+            self.orchestrator.investigate(
+                INCIDENT_ID,
+                EVALUATION_ID,
+                "request-provider-failure",
+            )
 
         call = next(iter(self.repository.model_calls.values()))
 
@@ -393,11 +391,13 @@ class InvestigationOrchestratorTests(unittest.TestCase):
 
     def test_invalid_recommendation_requires_human_approval(self):
         invalid_recommendations = {
-            "recommendations": [{
-                "action": "Execute recovery automatically.",
-                "evidence_keys": [self.primary.evidence_key],
-                "requires_human_approval": False,
-            }],
+            "recommendations": [
+                {
+                    "action": "Execute recovery automatically.",
+                    "evidence_keys": [self.primary.evidence_key],
+                    "requires_human_approval": False,
+                }
+            ],
         }
 
         self.provider.responses = [
@@ -414,13 +414,13 @@ class InvestigationOrchestratorTests(unittest.TestCase):
                 "src.investigation.orchestrator.read_operations",
                 return_value=self.evidence[2:],
             ),
+            self.assertRaises(ValueError),
         ):
-            with self.assertRaises(ValueError):
-                self.orchestrator.investigate(
-                    INCIDENT_ID,
-                    EVALUATION_ID,
-                    "request-invalid-recommendation",
-                )
+            self.orchestrator.investigate(
+                INCIDENT_ID,
+                EVALUATION_ID,
+                "request-invalid-recommendation",
+            )
 
         calls = list(self.repository.model_calls.values())
 
@@ -445,13 +445,13 @@ class InvestigationOrchestratorTests(unittest.TestCase):
             patch(
                 "src.investigation.orchestrator.read_operations",
             ) as operations_reader,
+            self.assertRaises(InvestigationBudgetError),
         ):
-            with self.assertRaises(InvestigationBudgetError):
-                self.orchestrator.investigate(
-                    INCIDENT_ID,
-                    EVALUATION_ID,
-                    "request-tool-budget",
-                )
+            self.orchestrator.investigate(
+                INCIDENT_ID,
+                EVALUATION_ID,
+                "request-tool-budget",
+            )
 
         incident_reader.assert_called_once()
         operations_reader.assert_not_called()
@@ -464,16 +464,18 @@ class InvestigationOrchestratorTests(unittest.TestCase):
         )
 
     def test_empty_monitoring_evidence_fails_safely(self):
-        with patch(
-            "src.investigation.orchestrator.read_incident",
-            return_value=[],
+        with (
+            patch(
+                "src.investigation.orchestrator.read_incident",
+                return_value=[],
+            ),
+            self.assertRaises(ValueError),
         ):
-            with self.assertRaises(ValueError):
-                self.orchestrator.investigate(
-                    INCIDENT_ID,
-                    EVALUATION_ID,
-                    "request-empty-evidence",
-                )
+            self.orchestrator.investigate(
+                INCIDENT_ID,
+                EVALUATION_ID,
+                "request-empty-evidence",
+            )
 
         self.assertEqual(self.provider.calls, 0)
         self.assertEqual(self.repository.case["status"], "FAILED")
@@ -481,16 +483,18 @@ class InvestigationOrchestratorTests(unittest.TestCase):
     def test_missing_primary_incident_evidence_fails_safely(self):
         non_primary = self.evidence[0]
 
-        with patch(
-            "src.investigation.orchestrator.read_incident",
-            return_value=[non_primary],
+        with (
+            patch(
+                "src.investigation.orchestrator.read_incident",
+                return_value=[non_primary],
+            ),
+            self.assertRaises(ValueError),
         ):
-            with self.assertRaises(ValueError):
-                self.orchestrator.investigate(
-                    INCIDENT_ID,
-                    EVALUATION_ID,
-                    "request-missing-primary",
-                )
+            self.orchestrator.investigate(
+                INCIDENT_ID,
+                EVALUATION_ID,
+                "request-missing-primary",
+            )
 
         self.assertEqual(self.provider.calls, 0)
         self.assertEqual(self.repository.case["status"], "FAILED")

@@ -1,0 +1,6 @@
+# EnergyGrid development and CI dependencies.
+# Application runtime dependencies remain in requirements.txt.
+
+ruff==0.17.8
+pip-audit==2.10.1
+coverage==7.18.1

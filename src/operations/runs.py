@@ -14,14 +14,15 @@ class InvalidTransitionError(RuntimeError):
 
 
 class PipelineRunStore:
-
-    VALID_TRIGGERS = {
-        "MANUAL",
-        "SCHEDULED",
-        "BACKFILL",
-        "REPLAY",
-        "RECOVERY",
-    }
+    VALID_TRIGGERS = frozenset(
+        {
+            "MANUAL",
+            "SCHEDULED",
+            "BACKFILL",
+            "REPLAY",
+            "RECOVERY",
+        }
+    )
 
     def __init__(self, conn):
         self.conn = conn
@@ -32,14 +33,7 @@ class PipelineRunStore:
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{field} cannot be empty.")
 
-    def _event(
-        self,
-        run_id,
-        event_type,
-        message,
-        severity="INFO",
-        metadata=None
-    ):
+    def _event(self, run_id, event_type, message, severity="INFO", metadata=None):
 
         self.conn.execute(
             """
@@ -52,21 +46,10 @@ class PipelineRunStore:
             )
             VALUES (%s, %s, %s, %s, %s)
             """,
-            (
-                run_id,
-                event_type,
-                severity,
-                message,
-                Jsonb(metadata or {})
-            )
+            (run_id, event_type, severity, message, Jsonb(metadata or {})),
         )
 
-    def register_pipeline(
-        self,
-        pipeline_key,
-        pipeline_name,
-        description=None
-    ):
+    def register_pipeline(self, pipeline_key, pipeline_name, description=None):
 
         self._require_text(pipeline_key, "pipeline_key")
         self._require_text(pipeline_name, "pipeline_name")
@@ -82,11 +65,7 @@ class PipelineRunStore:
             ON CONFLICT (pipeline_key) DO NOTHING
             RETURNING *
             """,
-            (
-                pipeline_key,
-                pipeline_name,
-                description
-            )
+            (pipeline_key, pipeline_name, description),
         ).fetchone()
 
         if row is not None:
@@ -98,7 +77,7 @@ class PipelineRunStore:
             FROM ops.pipeline_registry
             WHERE pipeline_key = %s
             """,
-            (pipeline_key,)
+            (pipeline_key,),
         ).fetchone()
 
         if (
@@ -121,7 +100,7 @@ class PipelineRunStore:
         window_end=None,
         external_run_id=None,
         source_transfer_run_id=None,
-        metadata=None
+        metadata=None,
     ):
 
         self._require_text(pipeline_key, "pipeline_key")
@@ -131,17 +110,11 @@ class PipelineRunStore:
             raise ValueError("Invalid pipeline trigger type.")
 
         if (window_start is None) != (window_end is None):
-            raise ValueError(
-                "Both logical window boundaries are required."
-            )
+            raise ValueError("Both logical window boundaries are required.")
 
         if window_start is not None:
-
             for value in (window_start, window_end):
-                if (
-                    not isinstance(value, datetime)
-                    or value.utcoffset() is None
-                ):
+                if not isinstance(value, datetime) or value.utcoffset() is None:
                     raise ValueError(
                         "Logical windows require timezone-aware timestamps."
                     )
@@ -161,7 +134,7 @@ class PipelineRunStore:
             WHERE pipeline_key = %s
             FOR UPDATE
             """,
-            (pipeline_key,)
+            (pipeline_key,),
         ).fetchone()
 
         if pipeline is None:
@@ -195,12 +168,11 @@ class PipelineRunStore:
                 source_transfer_run_id,
                 Jsonb(payload),
                 pipeline_key,
-                idempotency_key
-            )
+                idempotency_key,
+            ),
         ).fetchone()
 
         if existing is not None:
-
             if not existing.pop("request_matches"):
                 raise OperationalConflictError(
                     "Idempotency key belongs to a different request."
@@ -209,9 +181,7 @@ class PipelineRunStore:
             return existing, False
 
         if not pipeline["is_enabled"]:
-            raise OperationalConflictError(
-                "Pipeline is disabled."
-            )
+            raise OperationalConflictError("Pipeline is disabled.")
 
         run = self.conn.execute(
             """
@@ -236,15 +206,11 @@ class PipelineRunStore:
                 window_end,
                 external_run_id,
                 source_transfer_run_id,
-                Jsonb(payload)
-            )
+                Jsonb(payload),
+            ),
         ).fetchone()
 
-        self._event(
-            run["run_id"],
-            "PIPELINE_QUEUED",
-            "Pipeline run registered."
-        )
+        self._event(run["run_id"], "PIPELINE_QUEUED", "Pipeline run registered.")
 
         return run, True
 
@@ -256,7 +222,7 @@ class PipelineRunStore:
             FROM ops.pipeline_runs
             WHERE run_id = %s
             """,
-            (run_id,)
+            (run_id,),
         ).fetchone()
 
     def start_run(self, run_id):
@@ -268,7 +234,7 @@ class PipelineRunStore:
             WHERE run_id = %s
             FOR UPDATE
             """,
-            (run_id,)
+            (run_id,),
         ).fetchone()
 
         if run is None:
@@ -278,9 +244,7 @@ class PipelineRunStore:
             return run, False
 
         if run["status"] != "QUEUED":
-            raise InvalidTransitionError(
-                f"Cannot start run from {run['status']}."
-            )
+            raise InvalidTransitionError(f"Cannot start run from {run['status']}.")
 
         updated = self.conn.execute(
             """
@@ -292,18 +256,12 @@ class PipelineRunStore:
               AND status = 'QUEUED'
             RETURNING *
             """,
-            (run_id,)
+            (run_id,),
         ).fetchone()
 
         if updated is None:
-            raise InvalidTransitionError(
-                "Pipeline start transition failed."
-            )
+            raise InvalidTransitionError("Pipeline start transition failed.")
 
-        self._event(
-            run_id,
-            "PIPELINE_STARTED",
-            "Pipeline run started."
-        )
+        self._event(run_id, "PIPELINE_STARTED", "Pipeline run started.")
 
         return updated, True

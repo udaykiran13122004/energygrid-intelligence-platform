@@ -1,16 +1,13 @@
 import os
 import unittest
-
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from src.monitoring.alerts import AlertEngine
-
 from src.monitoring.store import (
-    MonitoringStore,
     MonitoringConflictError,
+    MonitoringStore,
 )
-
 from src.operations.db import OpsDatabase
 
 
@@ -19,7 +16,6 @@ from src.operations.db import OpsDatabase
     "PostgreSQL integration tests require explicit activation.",
 )
 class IncidentLifecycleTests(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
 
@@ -47,7 +43,11 @@ class IncidentLifecycleTests(unittest.TestCase):
         store = MonitoringStore(conn)
 
         store.register_rule(
-            key, 1, key, "PIPELINE_SLA", "WARNING",
+            key,
+            1,
+            key,
+            "PIPELINE_SLA",
+            "WARNING",
             {
                 "metric_key": "runtime_seconds",
                 "operator": "le",
@@ -58,17 +58,18 @@ class IncidentLifecycleTests(unittest.TestCase):
 
         return store, key
 
-    def evaluation(
-        self, store, key, sequence, value, unit="seconds"
-    ):
+    def evaluation(self, store, key, sequence, value, unit="seconds"):
 
-        observed_at = datetime(
-            2024, 7, 1, tzinfo=timezone.utc
-        ) + timedelta(seconds=sequence)
+        observed_at = datetime(2024, 7, 1, tzinfo=UTC) + timedelta(seconds=sequence)
 
         row, _ = store.evaluate_and_record(
-            key, 1, f"evidence-{sequence}",
-            "TEST", observed_at, value, unit,
+            key,
+            1,
+            f"evidence-{sequence}",
+            "TEST",
+            observed_at,
+            value,
+            unit,
         )
 
         return row["evaluation_id"]
@@ -76,7 +77,6 @@ class IncidentLifecycleTests(unittest.TestCase):
     def test_full_incident_lifecycle(self):
 
         with self.db.transaction() as conn:
-
             store, key = self.fixture(conn)
             engine = AlertEngine(conn)
 
@@ -102,16 +102,18 @@ class IncidentLifecycleTests(unittest.TestCase):
             self.assertFalse(repeated["alert_created"])
 
             acknowledged = engine.acknowledge(
-                incident_id, "ack-1", "test-operator",
+                incident_id,
+                "ack-1",
+                "test-operator",
                 "Investigating fixture incident",
             )
 
-            self.assertEqual(
-                acknowledged["action"], "ACKNOWLEDGED"
-            )
+            self.assertEqual(acknowledged["action"], "ACKNOWLEDGED")
 
             replay = engine.acknowledge(
-                incident_id, "ack-1", "test-operator",
+                incident_id,
+                "ack-1",
+                "test-operator",
                 "Investigating fixture incident",
             )
 
@@ -165,7 +167,6 @@ class IncidentLifecycleTests(unittest.TestCase):
     def test_stale_evaluation_ignored(self):
 
         with self.db.transaction() as conn:
-
             store, key = self.fixture(conn)
             engine = AlertEngine(conn)
 
@@ -180,7 +181,6 @@ class IncidentLifecycleTests(unittest.TestCase):
     def test_severity_escalation(self):
 
         with self.db.transaction() as conn:
-
             store, key = self.fixture(conn)
             engine = AlertEngine(conn)
 
@@ -188,9 +188,7 @@ class IncidentLifecycleTests(unittest.TestCase):
 
             opened = engine.process_evaluation(first)
 
-            invalid = self.evaluation(
-                store, key, 2, 150, unit="records"
-            )
+            invalid = self.evaluation(store, key, 2, 150, unit="records")
 
             escalated = engine.process_evaluation(invalid)
 
@@ -222,7 +220,6 @@ class IncidentLifecycleTests(unittest.TestCase):
     def test_conflicting_acknowledgement(self):
 
         with self.db.transaction() as conn:
-
             store, key = self.fixture(conn)
             engine = AlertEngine(conn)
 
@@ -233,14 +230,17 @@ class IncidentLifecycleTests(unittest.TestCase):
             incident_id = incident["incident_id"]
 
             engine.acknowledge(
-                incident_id, "ack-1", "operator",
+                incident_id,
+                "ack-1",
+                "operator",
                 "Initial investigation",
             )
 
             with self.assertRaises(MonitoringConflictError):
-
                 engine.acknowledge(
-                    incident_id, "ack-1", "operator",
+                    incident_id,
+                    "ack-1",
+                    "operator",
                     "Different acknowledgement",
                 )
 

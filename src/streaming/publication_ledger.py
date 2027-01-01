@@ -3,25 +3,17 @@ import json
 import sqlite3
 
 from src.settings import get_storage_path
-
 from src.streaming.event_contract import encode_json
-
-from src.streaming.historical_baseline import (
-    iter_baseline_events
-)
+from src.streaming.historical_baseline import iter_baseline_events
 
 
 def connect_ledger(config=None):
 
     path = (
-        get_storage_path("checkpoint_directory", config)
-        / "kafka_publication.sqlite3"
+        get_storage_path("checkpoint_directory", config) / "kafka_publication.sqlite3"
     )
 
-    connection = sqlite3.connect(
-        path,
-        timeout=15
-    )
+    connection = sqlite3.connect(path, timeout=15)
 
     connection.execute("PRAGMA journal_mode=DELETE")
 
@@ -78,74 +70,52 @@ def connect_ledger(config=None):
 
 def seed_historical_ledger(config=None):
 
-    directory = (
-        get_storage_path("audit_directory", config)
-        / "kafka_replay"
-    )
+    directory = get_storage_path("audit_directory", config) / "kafka_replay"
 
-    journals = list(
-        directory.glob("historical-replay-*.jsonl")
-    )
+    journals = list(directory.glob("historical-replay-*.jsonl"))
 
     if len(journals) != 1:
-
         raise ValueError("Historical replay audit unavailable")
 
     content = journals[0].read_bytes()
 
     journal_hash = hashlib.sha256(content).hexdigest()
 
-    journal = [
-        json.loads(line)
-        for line in content.splitlines()
-    ]
+    journal = [json.loads(line) for line in content.splitlines()]
 
     if journal[-1]["status"] != "COMPLETED":
-
         raise ValueError("Historical replay incomplete")
 
     baseline = journal[-1]
 
     verified = False
 
-    for path in directory.glob(
-        "historical-reconciliation-*.json"
-    ):
-
+    for path in directory.glob("historical-reconciliation-*.json"):
         evidence = json.loads(path.read_text())
 
         if (
             evidence["status"] == "PASSED"
             and evidence["replay_run_id"] == baseline["run_id"]
             and evidence["replay_audit_sha256"] == journal_hash
-            and evidence["consumed_records"]
-            == baseline["acknowledged_records"]
+            and evidence["consumed_records"] == baseline["acknowledged_records"]
         ):
-
             verified = True
 
             break
 
     if not verified:
-
-        raise ValueError(
-            "Historical delivery reconciliation unavailable"
-        )
+        raise ValueError("Historical delivery reconciliation unavailable")
 
     receipts = {}
 
     for item in journal[1:-1]:
-
         if item["status"] != "BATCH_ACKNOWLEDGED":
-
             raise ValueError("Unexpected historical audit status")
 
         for receipt in item["report"]["receipts"]:
-
             event_id = receipt["event_id"]
 
             if event_id in receipts:
-
                 raise ValueError("Duplicate historical receipt")
 
             receipts[event_id] = receipt
@@ -153,37 +123,29 @@ def seed_historical_ledger(config=None):
     rows = []
 
     for event in iter_baseline_events(config):
-
         receipt = receipts[event["event_id"]]
 
-        rows.append((
-            event["event_id"],
-            event["observation_id"],
-            event["dataset"],
-            event["ingestion_mode"],
-            hashlib.sha256(
-                encode_json(event)
-            ).hexdigest(),
-            receipt["topic"],
-            receipt["partition"],
-            receipt["offset"],
-            "ACKNOWLEDGED"
-        ))
+        rows.append(
+            (
+                event["event_id"],
+                event["observation_id"],
+                event["dataset"],
+                event["ingestion_mode"],
+                hashlib.sha256(encode_json(event)).hexdigest(),
+                receipt["topic"],
+                receipt["partition"],
+                receipt["offset"],
+                "ACKNOWLEDGED",
+            )
+        )
 
-    if not (
-        len(rows)
-        == len(receipts)
-        == baseline["acknowledged_records"]
-    ):
-
+    if not (len(rows) == len(receipts) == baseline["acknowledged_records"]):
         raise ValueError("Historical ledger inventory mismatch")
 
     connection = connect_ledger(config)
 
     try:
-
         with connection:
-
             connection.execute("BEGIN IMMEDIATE")
 
             previous = connection.execute("""
@@ -192,31 +154,33 @@ def seed_historical_ledger(config=None):
             """).fetchone()
 
             if previous is None:
-
                 existing = connection.execute("""
                     SELECT COUNT(*) FROM publication_ledger
                 """).fetchone()[0]
 
                 if existing != 0:
-
                     raise ValueError("Uninitialized nonempty ledger")
 
-                connection.executemany("""
+                connection.executemany(
+                    """
                     INSERT INTO publication_ledger
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, rows)
+                """,
+                    rows,
+                )
 
-                connection.execute("""
+                connection.execute(
+                    """
                     INSERT INTO ledger_metadata
                     VALUES ('historical_replay_run_id', ?)
-                """, (baseline["run_id"],))
+                """,
+                    (baseline["run_id"],),
+                )
 
                 status = "INITIALIZED"
 
             else:
-
                 if previous[0] != baseline["run_id"]:
-
                     raise ValueError("Historical replay identity mismatch")
 
                 existing_rows = connection.execute("""
@@ -226,7 +190,6 @@ def seed_historical_ledger(config=None):
                 """).fetchall()
 
                 if set(existing_rows) != set(rows):
-
                     raise ValueError("Historical ledger content mismatch")
 
                 status = "REUSED"
@@ -238,10 +201,8 @@ def seed_historical_ledger(config=None):
         print("HISTORICAL PUBLICATION LEDGER: PASSED")
 
     finally:
-
         connection.close()
 
 
 if __name__ == "__main__":
-
     seed_historical_ledger()

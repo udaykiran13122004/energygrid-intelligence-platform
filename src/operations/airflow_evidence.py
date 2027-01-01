@@ -3,37 +3,31 @@
 from pathlib import Path
 
 import psycopg
-
 from psycopg.rows import dict_row
-
 
 ROOT = Path(__file__).resolve().parents[2]
 
-PASSWORD_FILE = (
-    ROOT / ".secrets" / "energygrid-airflow-password"
-)
+PASSWORD_FILE = ROOT / ".secrets" / "energygrid-airflow-password"
 
-TERMINAL_TASK_STATES = frozenset({
-    "success",
-    "failed",
-    "upstream_failed",
-    "skipped",
-    "removed",
-})
+TERMINAL_TASK_STATES = frozenset(
+    {
+        "success",
+        "failed",
+        "upstream_failed",
+        "skipped",
+        "removed",
+    }
+)
 
 
 def read_airflow_evidence(dag_id, external_run_id):
 
     if not dag_id or not external_run_id:
-
         raise ValueError("Execution identity is required.")
 
-    password = PASSWORD_FILE.read_text(
-        encoding="utf-8"
-    ).strip()
+    password = PASSWORD_FILE.read_text(encoding="utf-8").strip()
 
     if not password:
-
         raise RuntimeError("Airflow credentials unavailable.")
 
     with psycopg.connect(
@@ -46,16 +40,10 @@ def read_airflow_evidence(dag_id, external_run_id):
         options="-c default_transaction_read_only=on",
         row_factory=dict_row,
     ) as conn:
-
-        read_only = conn.execute(
-            "SHOW transaction_read_only"
-        ).fetchone()
+        read_only = conn.execute("SHOW transaction_read_only").fetchone()
 
         if read_only["transaction_read_only"] != "on":
-
-            raise RuntimeError(
-                "Airflow evidence requires a read-only connection."
-            )
+            raise RuntimeError("Airflow evidence requires a read-only connection.")
 
         rows = conn.execute(
             """
@@ -79,7 +67,6 @@ def read_airflow_evidence(dag_id, external_run_id):
         ).fetchall()
 
     if not rows:
-
         raise LookupError("Airflow execution not found.")
 
     return {
@@ -108,30 +95,22 @@ def is_terminal_failure(evidence):
     """
 
     if evidence["state"] != "failed":
-
         return False
 
     if evidence["ended"] is not True:
-
         return False
 
     tasks = evidence["tasks"]
 
     if not tasks:
-
         return False
 
     states = [task["state"] for task in tasks]
 
-    if any(
-        state not in TERMINAL_TASK_STATES
-        for state in states
-    ):
-
+    if any(state not in TERMINAL_TASK_STATES for state in states):
         return False
 
     if "failed" not in states:
-
         return False
 
     return True

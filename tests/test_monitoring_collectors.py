@@ -2,39 +2,31 @@
 
 import json
 import unittest
-
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
+from src.monitoring.dbt_quality import analyze_dbt_results
+from src.monitoring.pipeline_health import (
+    build_pipeline_checks,
+    pipeline_measurements,
+)
 from src.monitoring.snowflake import (
     extract_payload,
     monitoring_query,
 )
-
 from src.monitoring.snowflake_quality import (
-    read_contract,
     observed_contract,
-)
-
-from src.monitoring.dbt_quality import analyze_dbt_results
-
-from src.monitoring.pipeline_health import (
-    pipeline_measurements,
-    build_pipeline_checks,
+    read_contract,
 )
 
 
 class SnowflakeCollectorTests(unittest.TestCase):
-
     def test_warehouse_contract(self):
 
         root = Path(__file__).resolve().parents[1]
 
-        path = (
-            root / "sql/snowflake/milestone_12/"
-            "02_incremental_landing_tables.sql"
-        )
+        path = root / "sql/snowflake/milestone_12/02_incremental_landing_tables.sql"
 
         contracts = read_contract(path.read_text())
 
@@ -48,69 +40,144 @@ class SnowflakeCollectorTests(unittest.TestCase):
     def test_observed_schema_normalization(self):
 
         columns = observed_contract(
-            [{
-                "TABLE_NAME": "FUEL_OBSERVATIONS",
-                "COLUMN_NAME": "GENERATION_MWH",
-                "ORDINAL_POSITION": 1,
-                "DATA_TYPE": "NUMBER",
-                "NUMERIC_PRECISION": 24,
-                "NUMERIC_SCALE": 8,
-                "IS_NULLABLE": "YES",
-            }],
+            [
+                {
+                    "TABLE_NAME": "FUEL_OBSERVATIONS",
+                    "COLUMN_NAME": "GENERATION_MWH",
+                    "ORDINAL_POSITION": 1,
+                    "DATA_TYPE": "NUMBER",
+                    "NUMERIC_PRECISION": 24,
+                    "NUMERIC_SCALE": 8,
+                    "IS_NULLABLE": "YES",
+                }
+            ],
             "fuel_observations",
         )
 
-        self.assertEqual(columns, [{
-            "name": "GENERATION_MWH",
-            "data_type": "NUMBER(24,8)",
-            "nullable": True,
-        }])
+        self.assertEqual(
+            columns,
+            [
+                {
+                    "name": "GENERATION_MWH",
+                    "data_type": "NUMBER(24,8)",
+                    "nullable": True,
+                }
+            ],
+        )
 
     def test_missing_schema(self):
 
-        self.assertIsNone(
-            observed_contract([], "fuel_observations")
-        )
+        self.assertIsNone(observed_contract([], "fuel_observations"))
 
     def test_extract_payload(self):
 
         payload = {"RUN_ID": "fixture", "CORE": []}
 
-        output = (
-            '[{"status":"Statement executed successfully."}]\n'
-            + json.dumps([{
-                "MONITORING_PAYLOAD": json.dumps(payload)
-            }])
+        output = '[{"status":"Statement executed successfully."}]\n' + json.dumps(
+            [{"MONITORING_PAYLOAD": json.dumps(payload)}]
         )
 
-        self.assertEqual(
-            extract_payload(output), payload
-        )
+        self.assertEqual(extract_payload(output), payload)
 
     def test_ambiguous_payload_rejected(self):
 
-        output = json.dumps([
-            {"MONITORING_PAYLOAD": {"id": 1}},
-            {"MONITORING_PAYLOAD": {"id": 2}},
-        ])
+        output = json.dumps(
+            [
+                {"MONITORING_PAYLOAD": {"id": 1}},
+                {"MONITORING_PAYLOAD": {"id": 2}},
+            ]
+        )
 
         with self.assertRaises(RuntimeError):
-
             extract_payload(output)
 
     def test_invalid_run_identifier(self):
 
         with self.assertRaises(ValueError):
-
             monitoring_query(
                 "invalid-identifier",
                 "2024-07-01",
                 "2024-07-02",
             )
 
+    def test_valid_monitoring_query(self):
+        run_id = "12345678-1234-1234-1234-123456789abc"
+
+        query = monitoring_query(
+            run_id,
+            "2026-01-01",
+            "2026-01-02",
+        )
+
+        self.assertIn(
+            f"WHERE SOURCE_RUN_ID = '{run_id}'",
+            query,
+        )
+        self.assertIn(
+            "energygrid_incremental_pipeline:2026-01-01:2026-01-02",
+            query,
+        )
+        self.assertIn("'2026-01-01'::DATE", query)
+        self.assertIn("'2026-01-02'::DATE", query)
+
+    def test_run_identifier_with_sql_syntax_rejected(self):
+        with self.assertRaises(ValueError):
+            monitoring_query(
+                "12345678-1234-1234-1234-123456789abc' OR '1'='1",
+                "2026-01-01",
+                "2026-01-02",
+            )
+
+    def test_invalid_start_date_rejected(self):
+        with self.assertRaises(ValueError):
+            monitoring_query(
+                str(uuid4()),
+                "invalid-date",
+                "2026-01-02",
+            )
+
+    def test_start_date_with_sql_syntax_rejected(self):
+        with self.assertRaises(ValueError):
+            monitoring_query(
+                str(uuid4()),
+                "2026-01-01' OR '1'='1",
+                "2026-01-02",
+            )
+
+    def test_end_date_with_sql_syntax_rejected(self):
+        with self.assertRaises(ValueError):
+            monitoring_query(
+                str(uuid4()),
+                "2026-01-01",
+                "2026-01-02' OR '1'='1",
+            )
+
+    def test_impossible_calendar_date_rejected(self):
+        with self.assertRaises(ValueError):
+            monitoring_query(
+                str(uuid4()),
+                "2026-02-30",
+                "2026-03-02",
+            )
+
+    def test_reversed_monitoring_window_rejected(self):
+        with self.assertRaises(ValueError):
+            monitoring_query(
+                str(uuid4()),
+                "2026-01-02",
+                "2026-01-01",
+            )
+
+    def test_zero_length_monitoring_window_rejected(self):
+        with self.assertRaises(ValueError):
+            monitoring_query(
+                str(uuid4()),
+                "2026-01-01",
+                "2026-01-01",
+            )
+
 
 class DbtCollectorTests(unittest.TestCase):
-
     def setUp(self):
 
         self.transfer = "a" * 32
@@ -184,56 +251,39 @@ class DbtCollectorTests(unittest.TestCase):
 
     def test_duplicate_result_rejected(self):
 
-        self.results["results"].append(
-            self.results["results"][0]
-        )
+        self.results["results"].append(self.results["results"][0])
 
         with self.assertRaises(ValueError):
-
             self.analyze()
 
     def test_invocation_mismatch_rejected(self):
 
-        self.results["metadata"]["invocation_id"] = str(
-            uuid4()
-        )
+        self.results["metadata"]["invocation_id"] = str(uuid4())
 
         with self.assertRaises(ValueError):
-
             self.analyze()
 
 
 class PipelineHealthTests(unittest.TestCase):
-
     def setUp(self):
 
-        self.observed_at = datetime(
-            2024, 7, 2, tzinfo=timezone.utc
-        )
+        self.observed_at = datetime(2024, 7, 2, tzinfo=UTC)
 
         self.run = {
             "pipeline_key": "energygrid_incremental_pipeline",
             "trigger_type": "MANUAL",
             "status": "RUNNING",
-            "created_at": (
-                self.observed_at - timedelta(hours=7)
-            ),
-            "started_at": (
-                self.observed_at - timedelta(hours=7)
-            ),
+            "created_at": (self.observed_at - timedelta(hours=7)),
+            "started_at": (self.observed_at - timedelta(hours=7)),
             "finished_at": None,
             "latest_task_statuses": ["SUCCEEDED"],
         }
 
     def test_running_pipeline_measurements(self):
 
-        result = pipeline_measurements(
-            self.run, self.observed_at
-        )
+        result = pipeline_measurements(self.run, self.observed_at)
 
-        self.assertEqual(
-            result["execution_seconds"], 25200
-        )
+        self.assertEqual(result["execution_seconds"], 25200)
 
         self.assertIsNone(result["terminal_failure"])
 
@@ -245,40 +295,29 @@ class PipelineHealthTests(unittest.TestCase):
         self.run["finished_at"] = self.observed_at
         self.run["latest_task_statuses"] = ["FAILED"]
 
-        result = pipeline_measurements(
-            self.run, self.observed_at
-        )
+        result = pipeline_measurements(self.run, self.observed_at)
 
         self.assertEqual(result["terminal_failure"], 1)
         self.assertEqual(result["latest_task_failures"], 1)
 
     def test_invalid_runtime_rejected(self):
 
-        self.run["started_at"] = (
-            self.observed_at + timedelta(seconds=1)
-        )
+        self.run["started_at"] = self.observed_at + timedelta(seconds=1)
 
         with self.assertRaises(ValueError):
-
-            pipeline_measurements(
-                self.run, self.observed_at
-            )
+            pipeline_measurements(self.run, self.observed_at)
 
     def test_pipeline_policy(self):
 
-        checks = build_pipeline_checks(
-            self.run, self.observed_at
-        )
+        checks = build_pipeline_checks(self.run, self.observed_at)
 
         runtime = next(
-            check for check in checks
-            if check["settings"]["metric_key"]
-            == "execution_seconds"
+            check
+            for check in checks
+            if check["settings"]["metric_key"] == "execution_seconds"
         )
 
-        self.assertEqual(
-            runtime["settings"]["threshold"], 14400
-        )
+        self.assertEqual(runtime["settings"]["threshold"], 14400)
 
         self.assertEqual(runtime["severity"], "WARNING")
 

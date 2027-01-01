@@ -2,22 +2,18 @@
 
 import os
 import unittest
-
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from src.monitoring.rules import (
     evaluate_numeric,
     normalize_settings,
 )
-
 from src.monitoring.store import (
-    MonitoringStore,
     MonitoringConflictError,
+    MonitoringStore,
 )
-
 from src.operations.db import OpsDatabase
-
 
 SETTINGS = {
     "metric_key": "record_count",
@@ -28,7 +24,6 @@ SETTINGS = {
 
 
 class MonitoringRuleTests(unittest.TestCase):
-
     def test_exact_threshold(self):
         result = evaluate_numeric(SETTINGS, 100, "records")
         self.assertEqual(result.result, "PASSED")
@@ -60,14 +55,10 @@ class MonitoringRuleTests(unittest.TestCase):
 
     def test_invalid_operator(self):
         with self.assertRaises(ValueError):
-            normalize_settings({
-                **SETTINGS, "operator": "invalid"
-            })
+            normalize_settings({**SETTINGS, "operator": "invalid"})
 
     def test_decimal_normalization(self):
-        settings = normalize_settings({
-            **SETTINGS, "threshold": "100.000"
-        })
+        settings = normalize_settings({**SETTINGS, "threshold": "100.000"})
         self.assertEqual(settings["threshold"], "100")
 
     def test_maximum_threshold(self):
@@ -83,7 +74,6 @@ class MonitoringRuleTests(unittest.TestCase):
     "PostgreSQL integration tests require explicit activation.",
 )
 class MonitoringStoreTests(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
 
@@ -107,15 +97,18 @@ class MonitoringStoreTests(unittest.TestCase):
     def test_rule_and_evaluation_replay(self):
 
         key = "__m13_test_" + uuid4().hex
-        observed_at = datetime.now(timezone.utc)
+        observed_at = datetime.now(UTC)
 
         with self.db.transaction() as conn:
-
             store = MonitoringStore(conn)
 
             args = (
-                key, 1, "fixture.dataset",
-                "COMPLETENESS", "ERROR", SETTINGS,
+                key,
+                1,
+                "fixture.dataset",
+                "COMPLETENESS",
+                "ERROR",
+                SETTINGS,
             )
 
             rule, created = store.register_rule(*args)
@@ -127,15 +120,23 @@ class MonitoringStoreTests(unittest.TestCase):
             self.assertFalse(created)
 
             with self.assertRaises(MonitoringConflictError):
-
                 store.register_rule(
-                    key, 1, "fixture.dataset",
-                    "COMPLETENESS", "CRITICAL", SETTINGS,
+                    key,
+                    1,
+                    "fixture.dataset",
+                    "COMPLETENESS",
+                    "CRITICAL",
+                    SETTINGS,
                 )
 
             args = (
-                key, 1, "fixture-evidence",
-                "TEST", observed_at, 100, "records",
+                key,
+                1,
+                "fixture-evidence",
+                "TEST",
+                observed_at,
+                100,
+                "records",
             )
 
             first, created = store.evaluate_and_record(*args)
@@ -153,14 +154,17 @@ class MonitoringStoreTests(unittest.TestCase):
             )
 
             with self.assertRaises(MonitoringConflictError):
-
                 store.evaluate_and_record(
-                    key, 1, "fixture-evidence",
-                    "TEST", observed_at, 50, "records",
+                    key,
+                    1,
+                    "fixture-evidence",
+                    "TEST",
+                    observed_at,
+                    50,
+                    "records",
                 )
 
         with self.db.transaction() as conn:
-
             row = conn.execute(
                 """
                 SELECT COUNT(*) AS total
@@ -177,17 +181,24 @@ class MonitoringStoreTests(unittest.TestCase):
         key = "__m13_disabled_" + uuid4().hex
 
         with self.db.transaction() as conn:
-
             store = MonitoringStore(conn)
 
             store.register_rule(
-                key, 1, "fixture.dataset",
-                "VOLUME", "WARNING", SETTINGS,
+                key,
+                1,
+                "fixture.dataset",
+                "VOLUME",
+                "WARNING",
+                SETTINGS,
             )
 
             store.register_rule(
-                key, 2, "fixture.dataset",
-                "VOLUME", "WARNING", SETTINGS,
+                key,
+                2,
+                "fixture.dataset",
+                "VOLUME",
+                "WARNING",
+                SETTINGS,
                 is_enabled=False,
             )
 

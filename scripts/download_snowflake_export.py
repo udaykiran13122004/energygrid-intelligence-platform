@@ -2,9 +2,8 @@ import argparse
 import hashlib
 import json
 import subprocess
-
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
 
@@ -38,18 +37,14 @@ def main():
     if manifest_hash != args.expected_sha256:
         raise ValueError("Manifest checksum mismatch")
 
-    manifest = json.loads(
-        manifest_path.read_text(encoding="utf-8")
-    )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
     if manifest["status"] != "PASSED":
         raise ValueError("Source export is not validated")
 
     remote_root = args.remote_run_dir.rstrip("/")
 
-    if not remote_root.endswith(
-        f"run={manifest['transfer_run_id']}"
-    ):
+    if not remote_root.endswith(f"run={manifest['transfer_run_id']}"):
         raise ValueError("Remote transfer run ID mismatch")
 
     entries = manifest["file_inventory"]
@@ -97,38 +92,25 @@ def main():
     print("=" * 60, flush=True)
 
     for index, entry in enumerate(entries, start=1):
-
         relative = entry["relative_path"]
         destination = local_root / relative
 
         if not destination.resolve().is_relative_to(local_root):
             raise ValueError(f"Unsafe destination: {destination}")
 
-        destination.parent.mkdir(
-            parents=True,
-            exist_ok=True
-        )
+        destination.parent.mkdir(parents=True, exist_ok=True)
 
-        print(
-            f"[{index}/{len(entries)}] {relative}",
-            flush=True
-        )
+        print(f"[{index}/{len(entries)}] {relative}", flush=True)
 
         if destination.exists():
-
             if not verify_file(destination, entry):
-                raise ValueError(
-                    f"Existing file failed verification: {destination}"
-                )
+                raise ValueError(f"Existing file failed verification: {destination}")
 
             skipped += 1
             print("Already downloaded: VERIFIED")
 
         else:
-
-            temporary = destination.with_name(
-                destination.name + ".partial"
-            )
+            temporary = destination.with_name(destination.name + ".partial")
 
             subprocess.run(
                 [
@@ -139,15 +121,13 @@ def main():
                     str(temporary),
                     "--overwrite",
                     "--profile",
-                    args.profile
+                    args.profile,
                 ],
-                check=True
+                check=True,
             )
 
             if not verify_file(temporary, entry):
-                raise ValueError(
-                    f"Downloaded file integrity error: {relative}"
-                )
+                raise ValueError(f"Downloaded file integrity error: {relative}")
 
             temporary.replace(destination)
 
@@ -158,14 +138,9 @@ def main():
         verified_records += entry["records"]
         dataset_counts[entry["dataset"]] += 1
 
-        progress = (
-            verified_bytes / manifest["total_bytes"]
-        ) * 100
+        progress = (verified_bytes / manifest["total_bytes"]) * 100
 
-        print(
-            f"Verified transfer progress: {progress:.2f}%",
-            flush=True
-        )
+        print(f"Verified transfer progress: {progress:.2f}%", flush=True)
 
     actual_paths = {
         path.relative_to(local_root).as_posix()
@@ -184,7 +159,7 @@ def main():
     evidence = {
         "transfer_run_id": manifest["transfer_run_id"],
         "manifest_sha256": manifest_hash,
-        "verified_at_utc": datetime.now(timezone.utc).isoformat(),
+        "verified_at_utc": datetime.now(UTC).isoformat(),
         "verified_files": len(actual_paths),
         "downloaded_this_run": downloaded,
         "previously_verified": skipped,
@@ -192,15 +167,12 @@ def main():
         "manifest_records": verified_records,
         "dataset_file_counts": dict(dataset_counts),
         "checksum_mismatches": 0,
-        "status": "PASSED"
+        "status": "PASSED",
     }
 
     evidence_path = local_root / "local_transfer_reconciliation.json"
 
-    evidence_path.write_text(
-        json.dumps(evidence, indent=4),
-        encoding="utf-8"
-    )
+    evidence_path.write_text(json.dumps(evidence, indent=4), encoding="utf-8")
 
     print("=" * 60)
     print(json.dumps(evidence, indent=4))

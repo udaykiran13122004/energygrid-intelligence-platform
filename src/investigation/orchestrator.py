@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 
 from src.investigation.contracts import (
     canonical_json,
@@ -12,6 +13,7 @@ from src.investigation.contracts import (
 from src.investigation.repository import InvestigationRepository
 from src.investigation.tools import read_incident, read_operations
 
+logger = logging.getLogger(__name__)
 
 WORKFLOW_VERSION = 14
 
@@ -53,9 +55,7 @@ ANALYSIS_SCHEMA = {
             "confidence": "LOW",
         }
     ],
-    "missing_evidence": [
-        "Evidence required to confirm the cause"
-    ],
+    "missing_evidence": ["Evidence required to confirm the cause"],
 }
 
 
@@ -229,11 +229,13 @@ class InvestigationOrchestrator:
     ):
         """Audit one bounded model request, including contract validation."""
 
-        request_content = canonical_json({
-            "system_prompt": system_prompt,
-            "user_prompt": user_prompt,
-            "json_schema": json_schema,
-        }).decode("utf-8")
+        request_content = canonical_json(
+            {
+                "system_prompt": system_prompt,
+                "user_prompt": user_prompt,
+                "json_schema": json_schema,
+            }
+        ).decode("utf-8")
 
         request_hash = self._hash_text(request_content)
 
@@ -337,24 +339,17 @@ class InvestigationOrchestrator:
             )
 
             if primary_incident_evidence is None:
-                raise ValueError(
-                    "Primary incident evidence could not be identified."
-                )
+                raise ValueError("Primary incident evidence could not be identified.")
 
             self.repository.reserve_tool_call(case_id)
-            operational_evidence = read_operations(
-                primary_incident_evidence
-            )
+            operational_evidence = read_operations(primary_incident_evidence)
 
             evidence = monitoring_evidence + operational_evidence
 
             if not evidence:
                 raise ValueError("Investigation evidence is empty.")
 
-            known_evidence = {
-                item.evidence_key: item
-                for item in evidence
-            }
+            known_evidence = {item.evidence_key: item for item in evidence}
 
             if len(known_evidence) != len(evidence):
                 raise ValueError("Duplicate evidence identity detected.")
@@ -367,10 +362,7 @@ class InvestigationOrchestrator:
                 output={
                     "evidence_count": len(evidence),
                     "evidence_keys": sorted(known_evidence),
-                    "sources": sorted({
-                        item.source_system
-                        for item in evidence
-                    }),
+                    "sources": sorted({item.source_system for item in evidence}),
                 },
             )
 
@@ -387,10 +379,7 @@ class InvestigationOrchestrator:
                 "root-cause-analysis-agent",
             )
 
-            evidence_context = [
-                item.model_context()
-                for item in evidence
-            ]
+            evidence_context = [item.model_context() for item in evidence]
 
             analysis_prompt = json.dumps(
                 {
@@ -500,9 +489,7 @@ class InvestigationOrchestrator:
                 "case_id": str(case_id),
                 "status": "SUCCEEDED",
                 "evidence_count": len(evidence),
-                "model_calls": self.repository.get_case(
-                    case_id
-                )["model_calls_used"],
+                "model_calls": self.repository.get_case(case_id)["model_calls_used"],
                 "report": report,
             }
 
@@ -517,7 +504,7 @@ class InvestigationOrchestrator:
                         error_code=error_code,
                     )
                 except Exception:
-                    pass
+                    logger.warning("Investigation step failure finalization failed.")
 
             try:
                 self.repository.finish_case(
@@ -526,6 +513,6 @@ class InvestigationOrchestrator:
                     error_code=error_code,
                 )
             except Exception:
-                pass
+                logger.warning("Investigation case failure finalization failed.")
 
             raise

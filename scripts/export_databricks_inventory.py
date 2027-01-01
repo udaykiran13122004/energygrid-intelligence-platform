@@ -1,37 +1,15 @@
 import hashlib
-
 from collections import Counter, defaultdict
 
-from src.settings import (
-    load_config,
-    get_storage_path,
-    read_eia_api_key
-)
-
-from src.streaming.historical_baseline import (
-    iter_baseline_events
-)
-
-from src.streaming.incremental_publish import (
-    load_poll_events
-)
-
-from src.streaming.publication_ledger import (
-    connect_ledger
-)
-
-from src.streaming.event_contract import (
-    encode_json
-)
-
+from src.settings import get_storage_path, load_config, read_eia_api_key
+from src.streaming.event_contract import encode_json
+from src.streaming.historical_baseline import iter_baseline_events
+from src.streaming.incremental_publish import load_poll_events
+from src.streaming.publication_ledger import connect_ledger
 
 POLL_ID = "95632942950447038a06ac60d83be503"
 
-EXPECTED_COUNTS = {
-    "eia_region_data": 6336,
-    "eia_fuel_data": 11970,
-    "iem_weather": 1780
-}
+EXPECTED_COUNTS = {"eia_region_data": 6336, "eia_fuel_data": 11970, "iem_weather": 1780}
 
 
 def sha256(content):
@@ -42,42 +20,29 @@ def sha256(content):
 def require(condition, message):
 
     if not condition:
-
         raise ValueError(message)
 
 
 def load_inventory(config):
 
-    historical = list(
-        iter_baseline_events(config)
-    )
+    historical = list(iter_baseline_events(config))
 
-    incremental = list(
-        load_poll_events(POLL_ID, config)
-    )
+    incremental = list(load_poll_events(POLL_ID, config))
 
-    require(
-        len(historical) == 18886,
-        "Historical inventory mismatch"
-    )
+    require(len(historical) == 18886, "Historical inventory mismatch")
 
-    require(
-        len(incremental) == 1200,
-        "Incremental inventory mismatch"
-    )
+    require(len(incremental) == 1200, "Incremental inventory mismatch")
 
     events = historical + incremental
 
     require(
-        len({event["event_id"] for event in events})
-        == len(events),
-        "Duplicate event identity"
+        len({event["event_id"] for event in events}) == len(events),
+        "Duplicate event identity",
     )
 
     require(
-        Counter(event["dataset"] for event in events)
-        == EXPECTED_COUNTS,
-        "Dataset count mismatch"
+        Counter(event["dataset"] for event in events) == EXPECTED_COUNTS,
+        "Dataset count mismatch",
     )
 
     return events
@@ -88,7 +53,6 @@ def load_delivery_ledger(config):
     connection = connect_ledger(config)
 
     try:
-
         rows = connection.execute("""
             SELECT
                 event_id,
@@ -104,7 +68,6 @@ def load_delivery_ledger(config):
         """).fetchall()
 
     finally:
-
         connection.close()
 
     ledger = {}
@@ -112,7 +75,6 @@ def load_delivery_ledger(config):
     positions = set()
 
     for row in rows:
-
         (
             event_id,
             observation_id,
@@ -122,33 +84,24 @@ def load_delivery_ledger(config):
             topic,
             partition,
             offset,
-            state
+            state,
         ) = row
 
-        require(
-            state == "ACKNOWLEDGED",
-            "Unacknowledged publication detected"
-        )
+        require(state == "ACKNOWLEDGED", "Unacknowledged publication detected")
 
-        require(
-            event_id not in ledger,
-            "Duplicate ledger event"
-        )
+        require(event_id not in ledger, "Duplicate ledger event")
 
         require(
             isinstance(partition, int)
             and partition >= 0
             and isinstance(offset, int)
             and offset >= 0,
-            "Invalid Kafka delivery position"
+            "Invalid Kafka delivery position",
         )
 
         position = (topic, partition, offset)
 
-        require(
-            position not in positions,
-            "Duplicate Kafka delivery position"
-        )
+        require(position not in positions, "Duplicate Kafka delivery position")
 
         positions.add(position)
 
@@ -159,7 +112,7 @@ def load_delivery_ledger(config):
             "content_sha256": content_hash,
             "topic": topic,
             "partition": partition,
-            "offset": offset
+            "offset": offset,
         }
 
     return ledger
@@ -168,22 +121,14 @@ def load_delivery_ledger(config):
 def write_once(path, content):
 
     if path.exists():
-
-        require(
-            path.read_bytes() == content,
-            "Existing export content mismatch"
-        )
+        require(path.read_bytes() == content, "Existing export content mismatch")
 
         return "REUSED"
 
     with path.open("xb") as file:
-
         file.write(content)
 
-    require(
-        path.read_bytes() == content,
-        "Export file integrity mismatch"
-    )
+    require(path.read_bytes() == content, "Export file integrity mismatch")
 
     return "CREATED"
 
@@ -197,11 +142,8 @@ def main():
     ledger = load_delivery_ledger(config)
 
     require(
-        set(ledger) == {
-            event["event_id"]
-            for event in events
-        },
-        "Source-to-ledger inventory mismatch"
+        set(ledger) == {event["event_id"] for event in events},
+        "Source-to-ledger inventory mismatch",
     )
 
     events.sort(
@@ -209,14 +151,13 @@ def main():
             event["dataset"],
             ledger[event["event_id"]]["topic"],
             ledger[event["event_id"]]["partition"],
-            ledger[event["event_id"]]["offset"]
+            ledger[event["event_id"]]["offset"],
         )
     )
 
     buffers = defaultdict(bytearray)
 
     for event in events:
-
         event_id = event["event_id"]
 
         receipt = ledger[event_id]
@@ -224,71 +165,46 @@ def main():
         event_content = encode_json(event)
 
         require(
-            sha256(event_content)
-            == receipt["content_sha256"],
-            "Event content checksum mismatch"
+            sha256(event_content) == receipt["content_sha256"],
+            "Event content checksum mismatch",
         )
 
-        for field in [
-            "dataset",
-            "observation_id",
-            "ingestion_mode"
-        ]:
-
-            require(
-                event[field] == receipt[field],
-                "Event metadata mismatch"
-            )
+        for field in ["dataset", "observation_id", "ingestion_mode"]:
+            require(event[field] == receipt[field], "Event metadata mismatch")
 
         exported = {
             "event_id": event_id,
             **receipt,
-            "event_json": event_content.decode("utf-8")
+            "event_json": event_content.decode("utf-8"),
         }
 
-        buffers[event["dataset"]].extend(
-            encode_json(exported) + b"\n"
-        )
+        buffers[event["dataset"]].extend(encode_json(exported) + b"\n")
 
     contents = {
-        f"{dataset}.jsonl": bytes(buffer)
-        for dataset, buffer in buffers.items()
+        f"{dataset}.jsonl": bytes(buffer) for dataset, buffer in buffers.items()
     }
 
-    credential = read_eia_api_key(
-        config
-    ).encode("utf-8")
+    credential = read_eia_api_key(config).encode("utf-8")
 
     files = {}
 
-    for dataset, count in sorted(
-        EXPECTED_COUNTS.items()
-    ):
-
+    for dataset, count in sorted(EXPECTED_COUNTS.items()):
         filename = f"{dataset}.jsonl"
 
         content = contents[filename]
 
-        require(
-            credential not in content,
-            "Credential detected in export"
-        )
+        require(credential not in content, "Credential detected in export")
 
-        require(
-            len(content.splitlines()) == count,
-            "Export line count mismatch"
-        )
+        require(len(content.splitlines()) == count, "Export line count mismatch")
 
         files[filename] = {
             "dataset": dataset,
             "record_count": count,
             "byte_count": len(content),
-            "sha256": sha256(content)
+            "sha256": sha256(content),
         }
 
-    inventory_hash = sha256(
-        "\n".join(sorted(ledger)).encode("utf-8")
-    )
+    inventory_hash = sha256("\n".join(sorted(ledger)).encode("utf-8"))
 
     manifest = {
         "schema_version": 1,
@@ -299,45 +215,27 @@ def main():
         "record_count": len(events),
         "unique_event_ids": len(ledger),
         "event_id_sha256": inventory_hash,
-        "files": files
+        "files": files,
     }
 
-    export_id = sha256(
-        encode_json(manifest)
-    )
+    export_id = sha256(encode_json(manifest))
 
     manifest["export_id"] = export_id
 
-    manifest_content = (
-        encode_json(manifest) + b"\n"
-    )
+    manifest_content = encode_json(manifest) + b"\n"
 
-    require(
-        credential not in manifest_content,
-        "Credential detected in manifest"
-    )
+    require(credential not in manifest_content, "Credential detected in manifest")
 
     directory = (
-        get_storage_path(
-            "temporary_directory", config
-        )
+        get_storage_path("temporary_directory", config)
         / "databricks_transfer"
         / f"export={export_id}"
     )
 
-    directory.mkdir(
-        parents=True,
-        exist_ok=True
-    )
+    directory.mkdir(parents=True, exist_ok=True)
 
-    for filename, content in sorted(
-        contents.items()
-    ):
-
-        status = write_once(
-            directory / filename,
-            content
-        )
+    for filename, content in sorted(contents.items()):
+        status = write_once(directory / filename, content)
 
         print(
             filename,
@@ -346,13 +244,10 @@ def main():
             "| Bytes:",
             len(content),
             "| Status:",
-            status
+            status,
         )
 
-    status = write_once(
-        directory / "manifest.json",
-        manifest_content
-    )
+    status = write_once(directory / "manifest.json", manifest_content)
 
     print("Manifest status:", status)
 
@@ -370,5 +265,4 @@ def main():
 
 
 if __name__ == "__main__":
-
     main()

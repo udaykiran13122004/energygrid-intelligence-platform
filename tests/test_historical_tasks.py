@@ -3,25 +3,20 @@
 import copy
 import tempfile
 import unittest
-
 from pathlib import Path
 from uuid import uuid4
 
+from src.ingestion.audit import write_audit_report
+from src.ingestion.raw_storage import publish_raw
 from src.operations.historical_context import (
     historical_run_context,
 )
-
 from src.operations.historical_tasks import (
     validate_extraction,
 )
 
-from src.ingestion.raw_storage import publish_raw
-
-from src.ingestion.audit import write_audit_report
-
 
 class TestHistoricalExtraction(unittest.TestCase):
-
     def setUp(self):
 
         directory = tempfile.TemporaryDirectory()
@@ -53,13 +48,10 @@ class TestHistoricalExtraction(unittest.TestCase):
 
         sources.extend(
             ("iem_weather", station)
-            for station in sorted(
-                self.config["weather"]["historical"]["stations"]
-            )
+            for station in sorted(self.config["weather"]["historical"]["stations"])
         )
 
         for dataset, station in sources:
-
             self.create_fixture(
                 dataset,
                 station,
@@ -68,19 +60,14 @@ class TestHistoricalExtraction(unittest.TestCase):
     def create_fixture(self, dataset, station):
 
         scope = {
-            "historical_window": (
-                self.config["historical_window"]
-            ),
+            "historical_window": (self.config["historical_window"]),
         }
 
         if station:
-
             scope["station"] = station
 
         content = (
-            b"station,fixture\n"
-            + station.encode("utf-8")
-            + b",1\n"
+            b"station,fixture\n" + station.encode("utf-8") + b",1\n"
             if station
             else b'[{"fixture":true}]\n'
         )
@@ -105,7 +92,6 @@ class TestHistoricalExtraction(unittest.TestCase):
         }
 
         if station:
-
             result["station"] = station
 
         audit_path = write_audit_report(
@@ -153,7 +139,6 @@ class TestHistoricalExtraction(unittest.TestCase):
     def test_missing_source_rejected(self):
 
         with self.assertRaises(RuntimeError):
-
             validate_extraction(
                 self.results[:-1],
                 self.config,
@@ -162,7 +147,6 @@ class TestHistoricalExtraction(unittest.TestCase):
     def test_duplicate_source_rejected(self):
 
         with self.assertRaises(RuntimeError):
-
             validate_extraction(
                 self.results + [self.results[0]],
                 self.config,
@@ -175,7 +159,6 @@ class TestHistoricalExtraction(unittest.TestCase):
         results[0]["record_count"] = 999
 
         with self.assertRaises(RuntimeError):
-
             validate_extraction(
                 results,
                 self.config,
@@ -188,7 +171,6 @@ class TestHistoricalExtraction(unittest.TestCase):
         results[0]["audit_path"] = "/tmp/unrelated.json"
 
         with self.assertRaises(RuntimeError):
-
             validate_extraction(
                 results,
                 self.config,
@@ -196,5 +178,4 @@ class TestHistoricalExtraction(unittest.TestCase):
 
 
 if __name__ == "__main__":
-
     unittest.main()

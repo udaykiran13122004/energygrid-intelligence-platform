@@ -5,16 +5,12 @@ from pathlib import Path
 from shlex import quote
 
 import pendulum
-
-from airflow.sdk import DAG
 from airflow.providers.standard.operators.bash import BashOperator
-
+from airflow.sdk import DAG
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-PROJECT_PYTHON = quote(
-    str(PROJECT_ROOT / ".venv/bin/python")
-)
+PROJECT_PYTHON = quote(str(PROJECT_ROOT / ".venv/bin/python"))
 
 TASK_ENVIRONMENT = {
     "HOME": str(Path.home()),
@@ -27,34 +23,22 @@ TASK_ENVIRONMENT = {
 
 
 with DAG(
-
     dag_id="energygrid_dbt_transformation",
-
     description=(
         "Validate Snowflake transfers, execute dbt "
         "transformations and reconcile execution artifacts."
     ),
-
-    start_date=pendulum.datetime(
-        2026, 1, 1, tz="UTC"
-    ),
-
+    start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
     schedule=None,
-
     catchup=False,
-
     max_active_runs=1,
-
     max_active_tasks=1,
-
     is_paused_upon_creation=True,
-
     default_args={
         "owner": "energygrid",
         "retries": 0,
         "execution_timeout": timedelta(minutes=17),
     },
-
     tags=[
         "energygrid",
         "milestone-11",
@@ -62,30 +46,18 @@ with DAG(
         "snowflake",
         "audit",
     ],
-
 ) as dag:
 
     def tracked_task(task_id, stage):
 
         return BashOperator(
-
             task_id=task_id,
-
-            bash_command=(
-                f"{PROJECT_PYTHON} "
-                f"-m src.operations.dbt_pipeline {stage}"
-            ),
-
+            bash_command=(f"{PROJECT_PYTHON} -m src.operations.dbt_pipeline {stage}"),
             cwd=str(PROJECT_ROOT),
-
             env=TASK_ENVIRONMENT,
-
             append_env=False,
-
             do_xcom_push=False,
-
             skip_on_exit_code=None,
-
         )
 
     initialize = tracked_task(
@@ -113,10 +85,4 @@ with DAG(
         "finalize",
     )
 
-    (
-        initialize
-        >> validate_transfer
-        >> execute_build
-        >> verify_artifacts
-        >> finalize
-    )
+    (initialize >> validate_transfer >> execute_build >> verify_artifacts >> finalize)

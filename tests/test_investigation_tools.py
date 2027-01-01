@@ -1,15 +1,13 @@
 import unittest
-
 from uuid import uuid4
 
 from src.investigation.tools import (
-    source_run_from_evidence,
     limited_rows,
+    source_run_from_evidence,
 )
 
 
 class EvidenceToolTests(unittest.TestCase):
-
     def test_valid_operational_identity(self):
 
         run_id = str(uuid4())
@@ -17,16 +15,13 @@ class EvidenceToolTests(unittest.TestCase):
         key = f"ops-main:{run_id}:" + "a" * 64
 
         self.assertEqual(
-            source_run_from_evidence(
-                "POSTGRESQL_OPS_MAIN", key
-            ),
+            source_run_from_evidence("POSTGRESQL_OPS_MAIN", key),
             run_id,
         )
 
     def test_invalid_operational_identity(self):
 
         with self.assertRaises(ValueError):
-
             source_run_from_evidence(
                 "POSTGRESQL_OPS_MAIN",
                 "arbitrary-reference",
@@ -43,9 +38,7 @@ class EvidenceToolTests(unittest.TestCase):
 
     def test_row_limit(self):
 
-        result = limited_rows([
-            {"value": n} for n in range(11)
-        ])
+        result = limited_rows([{"value": n} for n in range(11)])
 
         self.assertEqual(len(result["rows"]), 10)
         self.assertTrue(result["truncated"])

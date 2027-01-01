@@ -3,22 +3,18 @@
 import argparse
 import hashlib
 import json
-
 from collections import Counter
 from pathlib import Path
 
 from src.monitoring.dbt_quality import analyze_dbt_results
-
 from src.monitoring.metrics import (
     MetricStore,
     evaluate_measurement,
 )
-
 from src.monitoring.store import (
-    MonitoringStore,
     MonitoringConflictError,
+    MonitoringStore,
 )
-
 from src.operations.db import OpsDatabase
 
 
@@ -57,9 +53,7 @@ def main():
 
     prefix = f"dbt:{invocation}:"
 
-    evidence_key = (
-        f"{prefix}{manifest_hash}:{results_hash}"
-    )
+    evidence_key = f"{prefix}{manifest_hash}:{results_hash}"
 
     observed_at = report["observed_at"]
 
@@ -86,7 +80,6 @@ def main():
         metric_created_count = 0
 
         with db.transaction() as conn:
-
             conn.execute(
                 """
                 SELECT pg_advisory_xact_lock(
@@ -149,9 +142,7 @@ def main():
 
                 evaluations.append(result)
 
-                metric_created_count += int(
-                    result["sample_created"]
-                )
+                metric_created_count += int(result["sample_created"])
 
             def sample(target, metric, value, unit):
 
@@ -181,15 +172,11 @@ def main():
             )
 
             for test in report["tests"]:
-
                 target = "dbt." + test["unique_id"]
 
-                evaluate(
-                    target, "non_pass", test["non_pass"]
-                )
+                evaluate(target, "non_pass", test["non_pass"])
 
                 if test["execution_time"] is not None:
-
                     sample(
                         target,
                         "execution_seconds",
@@ -210,10 +197,7 @@ def main():
             }
 
             for metric, value in summary.items():
-
-                sample(
-                    "dbt.full_test", metric, value, "count"
-                )
+                sample("dbt.full_test", metric, value, "count")
 
             sample(
                 "dbt.full_test",
@@ -231,8 +215,7 @@ def main():
     if len(first) != len(replay):
         raise RuntimeError("Evaluation replay coverage mismatch.")
 
-    for original, repeated in zip(first, replay):
-
+    for original, repeated in zip(first, replay, strict=True):
         if (
             original["evaluation"]["evaluation_id"]
             != repeated["evaluation"]["evaluation_id"]
@@ -243,10 +226,7 @@ def main():
     if replay_metrics != 0:
         raise RuntimeError("Duplicate metric samples on replay.")
 
-    counts = Counter(
-        result["evaluation"]["result"]
-        for result in first
-    )
+    counts = Counter(result["evaluation"]["result"] for result in first)
 
     print("===== DBT MONITORING EVIDENCE =====")
     print("Invocation:", invocation)
@@ -255,9 +235,7 @@ def main():
     print("Test statuses:", report["status_counts"])
     print("Elapsed seconds:", report["elapsed_seconds"])
     print("Quality evaluations:", len(first))
-    print("New evaluations:", sum(
-        result["evaluation_created"] for result in first
-    ))
+    print("New evaluations:", sum(result["evaluation_created"] for result in first))
     print("New metric samples:", new_metrics)
 
     for status in ("PASSED", "FAILED", "UNKNOWN", "ERROR"):
@@ -267,9 +245,7 @@ def main():
     print("Replay new metric samples: 0")
 
     if counts["PASSED"] != len(first):
-        raise RuntimeError(
-            "One or more dbt tests require investigation."
-        )
+        raise RuntimeError("One or more dbt tests require investigation.")
 
     print("FINAL STATUS: PASSED")
 

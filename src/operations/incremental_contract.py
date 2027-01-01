@@ -1,9 +1,8 @@
 """Deterministic daily incremental execution planning."""
 
-from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
 import re
-
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
 
 PIPELINE_KEY = "energygrid_incremental_pipeline"
 
@@ -53,10 +52,7 @@ def decode_position(position):
     }:
         raise ValueError("Invalid checkpoint fields.")
 
-    if (
-        type(position["version"]) is not int
-        or position["version"] != CONTRACT_VERSION
-    ):
+    if type(position["version"]) is not int or position["version"] != CONTRACT_VERSION:
         raise ValueError("Unsupported checkpoint version.")
 
     return parse_day(position["next_window_start"])
@@ -64,7 +60,6 @@ def decode_position(position):
 
 @dataclass(frozen=True, slots=True)
 class IncrementalBatch:
-
     start: date
     end: date
 
@@ -82,11 +77,7 @@ class IncrementalBatch:
     @property
     def batch_key(self):
 
-        return (
-            f"{PIPELINE_KEY}:"
-            f"{self.start.isoformat()}:"
-            f"{self.end.isoformat()}"
-        )
+        return f"{PIPELINE_KEY}:{self.start.isoformat()}:{self.end.isoformat()}"
 
     @property
     def window_start(self):
@@ -94,7 +85,7 @@ class IncrementalBatch:
         return datetime.combine(
             self.start,
             time.min,
-            tzinfo=timezone.utc,
+            tzinfo=UTC,
         )
 
     @property
@@ -103,7 +94,7 @@ class IncrementalBatch:
         return datetime.combine(
             self.end,
             time.min,
-            tzinfo=timezone.utc,
+            tzinfo=UTC,
         )
 
     @property
@@ -130,23 +121,18 @@ def plan_next_batch(
         raise ValueError("Availability precedes bootstrap.")
 
     if checkpoint_position is None:
-
         start = bootstrap
 
     else:
-
         start = decode_position(checkpoint_position)
 
     if start < bootstrap:
-
         raise ValueError("Checkpoint precedes bootstrap.")
 
     if start > upper_bound:
-
         raise ValueError("Checkpoint exceeds availability.")
 
     if start == upper_bound:
-
         return None
 
     return IncrementalBatch(

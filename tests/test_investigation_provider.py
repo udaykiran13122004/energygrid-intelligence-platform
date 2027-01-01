@@ -1,16 +1,14 @@
 import io
 import json
 import unittest
-
-from urllib.error import HTTPError, URLError
 from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError, URLError
 
 from src.investigation.providers import ollama
 from src.investigation.providers.base import ModelProvider
 
 
 class OllamaProviderTests(unittest.TestCase):
-
     def setUp(self):
 
         self.provider = ollama.OllamaProvider(
@@ -18,9 +16,7 @@ class OllamaProviderTests(unittest.TestCase):
             max_response_bytes=1024,
         )
 
-        self.open = self.enterContext(
-            patch.object(self.provider._opener, "open")
-        )
+        self.open = self.enterContext(patch.object(self.provider._opener, "open"))
 
     def response(self, content):
 
@@ -42,9 +38,7 @@ class OllamaProviderTests(unittest.TestCase):
         output = '{"observations":[]}'
 
         self.open.return_value = self.response(
-            json.dumps({
-                "message": {"content": output}
-            }).encode()
+            json.dumps({"message": {"content": output}}).encode()
         )
 
         result = self.provider.generate_json(
@@ -57,18 +51,16 @@ class OllamaProviderTests(unittest.TestCase):
     def test_incomplete_generation_is_rejected(self):
 
         self.open.return_value = self.response(
-            json.dumps({
-                "done": True,
-                "done_reason": "length",
-                "message": {
-                    "content": '{"recommendations": ['
-                },
-            }).encode()
+            json.dumps(
+                {
+                    "done": True,
+                    "done_reason": "length",
+                    "message": {"content": '{"recommendations": ['},
+                }
+            ).encode()
         )
 
-        with self.assertRaises(
-            ollama.ProviderIncompleteResponseError
-        ):
+        with self.assertRaises(ollama.ProviderIncompleteResponseError):
             self.provider.generate_json("system", "user")
 
     def test_json_schema_is_forwarded_to_ollama(self):
@@ -85,9 +77,7 @@ class OllamaProviderTests(unittest.TestCase):
             },
         }
 
-        self.open.return_value = self.response(
-            b'{"message":{"content":"{}"}}'
-        )
+        self.open.return_value = self.response(b'{"message":{"content":"{}"}}')
 
         self.provider.generate_json(
             "System prompt",
@@ -121,9 +111,7 @@ class OllamaProviderTests(unittest.TestCase):
 
     def test_request_configuration(self):
 
-        self.open.return_value = self.response(
-            b'{"message":{"content":"{}"}}'
-        )
+        self.open.return_value = self.response(b'{"message":{"content":"{}"}}')
 
         self.provider.generate_json(
             "System prompt",
@@ -164,15 +152,11 @@ class OllamaProviderTests(unittest.TestCase):
         ]
 
         for system, user in scenarios:
-
-            with self.subTest(system=system):
-
-                with self.assertRaises(ValueError):
-
-                    self.provider.generate_json(
-                        system,
-                        user,
-                    )
+            with self.subTest(system=system), self.assertRaises(ValueError):
+                self.provider.generate_json(
+                    system,
+                    user,
+                )
 
         self.open.assert_not_called()
 
@@ -188,10 +172,7 @@ class OllamaProviderTests(unittest.TestCase):
 
         self.open.side_effect = error
 
-        with self.assertRaises(
-            ollama.ProviderResponseError
-        ) as caught:
-
+        with self.assertRaises(ollama.ProviderResponseError) as caught:
             self.provider.generate_json("system", "user")
 
         self.assertEqual(
@@ -201,72 +182,44 @@ class OllamaProviderTests(unittest.TestCase):
 
     def test_connection_error(self):
 
-        self.open.side_effect = URLError(
-            "Synthetic connection failure"
-        )
+        self.open.side_effect = URLError("Synthetic connection failure")
 
-        with self.assertRaises(
-            ollama.ProviderConnectionError
-        ):
-
+        with self.assertRaises(ollama.ProviderConnectionError):
             self.provider.generate_json("system", "user")
 
     def test_timeout_error(self):
 
         self.open.side_effect = TimeoutError()
 
-        with self.assertRaises(
-            ollama.ProviderConnectionError
-        ):
-
+        with self.assertRaises(ollama.ProviderConnectionError):
             self.provider.generate_json("system", "user")
 
     def test_oversized_http_response(self):
 
-        self.open.return_value = self.response(
-            b"x" * 1025
-        )
+        self.open.return_value = self.response(b"x" * 1025)
 
-        with self.assertRaises(
-            ollama.ProviderResponseSizeError
-        ):
-
+        with self.assertRaises(ollama.ProviderResponseSizeError):
             self.provider.generate_json("system", "user")
 
     def test_invalid_response_json(self):
 
-        self.open.return_value = self.response(
-            b"not-json"
-        )
+        self.open.return_value = self.response(b"not-json")
 
-        with self.assertRaises(
-            ollama.ProviderResponseError
-        ):
-
+        with self.assertRaises(ollama.ProviderResponseError):
             self.provider.generate_json("system", "user")
 
     def test_missing_message_rejected(self):
 
-        self.open.return_value = self.response(
-            b'{"unexpected":true}'
-        )
+        self.open.return_value = self.response(b'{"unexpected":true}')
 
-        with self.assertRaises(
-            ollama.ProviderResponseError
-        ):
-
+        with self.assertRaises(ollama.ProviderResponseError):
             self.provider.generate_json("system", "user")
 
     def test_empty_model_content_rejected(self):
 
-        self.open.return_value = self.response(
-            b'{"message":{"content":""}}'
-        )
+        self.open.return_value = self.response(b'{"message":{"content":""}}')
 
-        with self.assertRaises(
-            ollama.ProviderResponseError
-        ):
-
+        with self.assertRaises(ollama.ProviderResponseError):
             self.provider.generate_json("system", "user")
 
     def test_unapproved_endpoint_rejected(self):
@@ -281,14 +234,9 @@ class OllamaProviderTests(unittest.TestCase):
         ]
 
         for endpoint in endpoints:
-
             with self.subTest(endpoint=endpoint):
-
                 with self.assertRaises(ValueError):
-
-                    ollama.OllamaProvider(
-                        endpoint=endpoint
-                    )
+                    ollama.OllamaProvider(endpoint=endpoint)
 
     def test_invalid_configuration_rejected(self):
 
@@ -303,11 +251,8 @@ class OllamaProviderTests(unittest.TestCase):
         ]
 
         for options in scenarios:
-
             with self.subTest(options=options):
-
                 with self.assertRaises(ValueError):
-
                     ollama.OllamaProvider(**options)
 
     def test_redirect_handler_refuses_redirect(self):
@@ -330,15 +275,10 @@ class OllamaProviderTests(unittest.TestCase):
         output = "x" * (ollama.MAX_OUTPUT_BYTES + 1)
 
         self.open.return_value = self.response(
-            json.dumps({
-                "message": {"content": output}
-            }).encode()
+            json.dumps({"message": {"content": output}}).encode()
         )
 
-        with self.assertRaises(
-            ollama.ProviderResponseSizeError
-        ):
-
+        with self.assertRaises(ollama.ProviderResponseSizeError):
             self.provider.generate_json("system", "user")
 
 

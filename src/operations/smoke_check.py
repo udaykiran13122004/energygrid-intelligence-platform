@@ -6,11 +6,11 @@ import sys
 
 def validate_runtime():
 
-    import psycopg
-    import confluent_kafka
-
-    from azure.storage.blob import BlobServiceClient
     from importlib.metadata import version
+
+    import confluent_kafka  # noqa: F401 - dependency smoke check
+    import psycopg
+    from azure.storage.blob import BlobServiceClient  # noqa: F401 - dependency smoke check
 
     print("===== ENERGYGRID PROJECT RUNTIME =====")
 
@@ -39,7 +39,6 @@ def validate_database():
     print("===== OPERATIONAL DATABASE HEALTH =====")
 
     for key, value in health.items():
-
         print(f"{key}: {value}")
 
     expected = {
@@ -50,15 +49,10 @@ def validate_database():
     }
 
     for key, value in expected.items():
-
         if health.get(key) != value:
-
-            raise RuntimeError(
-                f"Database validation failed: {key}"
-            )
+            raise RuntimeError(f"Database validation failed: {key}")
 
     with db.transaction() as conn:
-
         result = conn.execute("""
             SELECT COUNT(*) AS total
             FROM information_schema.tables
@@ -69,10 +63,7 @@ def validate_database():
         table_count = result["total"]
 
     if table_count != 8:
-
-        raise RuntimeError(
-            "Unexpected operational table count."
-        )
+        raise RuntimeError("Unexpected operational table count.")
 
     print("Operational tables:", table_count)
 
@@ -87,22 +78,16 @@ def main():
 
     parser = argparse.ArgumentParser()
 
-    parser.add_argument(
-        "check",
-        choices=["runtime", "database"]
-    )
+    parser.add_argument("check", choices=["runtime", "database"])
 
     args = parser.parse_args()
 
     if args.check == "runtime":
-
         validate_runtime()
 
     else:
-
         validate_database()
 
 
 if __name__ == "__main__":
-
     main()

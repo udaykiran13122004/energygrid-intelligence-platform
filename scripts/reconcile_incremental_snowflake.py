@@ -1,74 +1,71 @@
 """Reconcile incremental Snowflake landing data against staged exports."""
 
 import argparse
-import json
-
 from uuid import UUID
 
+from load_incremental_snowflake import (
+    FILE_FORMAT,
+    LANDING_SCHEMA,
+    snowflake_type,
+)
 from upload_incremental_snowflake import (
     STAGE,
     require,
     snow_sql,
     validate_exports,
-)
-
-from load_incremental_snowflake import (
-    LANDING_SCHEMA,
-    FILE_FORMAT,
-    snowflake_type,
+    validate_sql_generator_inputs,
+    validate_sql_manifest_metadata,
 )
 
 
 def sql_literal(value):
 
-    return "'" + str(value).replace("'", "''") + "'"
+    # Snowflake recognizes backslash escape sequences in SQL literals.
+    # Escape existing backslashes before doubling single quotes.
+    escaped = str(value).replace("\\", "\\\\")
+    escaped = escaped.replace("'", "''")
+    return "'" + escaped + "'"
 
 
 def generate_reconciliation(run_id, manifest, entry, path):
+
+    validate_sql_manifest_metadata(run_id, manifest)
+
+    validate_sql_generator_inputs(run_id, entry, path)
 
     dataset = entry["dataset"]
     expected = entry["record_count"]
 
     table = f"{LANDING_SCHEMA}.{dataset.upper()}"
 
-    stage_file = (
-        f"@{STAGE}/{run_id}/{dataset}/{path.name}"
-    )
+    stage_file = f"@{STAGE}/{run_id}/{dataset}/{path.name}"
 
-    relative_path = (
-        f"{run_id}/{dataset}/{path.name}"
-    )
+    relative_path = f"{run_id}/{dataset}/{path.name}"
 
     source_run = sql_literal(manifest["source_run_id"])
     batch_key = sql_literal(manifest["batch_key"])
-    source_hash = sql_literal(
-        manifest["source_manifest_sha256"]
-    )
+    source_hash = sql_literal(manifest["source_manifest_sha256"])
 
     filename_suffix = sql_literal(relative_path)
 
     hash_column = (
-        "ANALYTICS_SHA256"
-        if dataset.startswith("hourly_")
-        else "PAYLOAD_SHA256"
+        "ANALYTICS_SHA256" if dataset.startswith("hourly_") else "PAYLOAD_SHA256"
     )
 
     comparisons = []
 
     for column in entry["columns"]:
-
         name = column["name"]
         target_type = snowflake_type(column["type"])
 
         comparisons.append(
-            f'EQUAL_NULL(l.{name.upper()}, '
-            f's.$1:"{name}"::{target_type})'
+            f'EQUAL_NULL(l.{name.upper()}, s.$1:"{name}"::{target_type})'
         )
 
-    comparison_sql = "\n            AND ".join(
-        comparisons
-    )
+    comparison_sql = "\n            AND ".join(comparisons)
 
+    # SQL identifiers and stage paths are restricted by generator validation.
+    # Manifest text values are escaped through sql_literal.
     return f"""
 WITH landing AS (
     SELECT *
@@ -177,7 +174,7 @@ SELECT
 
 FROM landing_metrics l
 CROSS JOIN stage_metrics s;
-""".strip()
+""".strip()  # noqa: S608
 
 
 def main():
@@ -193,18 +190,9 @@ def main():
 
     run_id = str(UUID(args.run_id))
 
-    validated = validate_exports(
+    manifest, validated = validate_exports(
         run_id,
         args.manifest_sha256,
-    )
-
-    manifest_path = (
-        validated[0][1].parent.parent
-        / "transfer_manifest.json"
-    )
-
-    manifest = json.loads(
-        manifest_path.read_text(encoding="utf-8")
     )
 
     require(
@@ -215,7 +203,6 @@ def main():
     print("\n===== LANDING RECONCILIATION =====")
 
     for entry, path in validated:
-
         query = generate_reconciliation(
             run_id,
             manifest,
@@ -229,11 +216,9 @@ def main():
         )
 
         if args.execute:
-
             snow_sql(
                 args.connection,
-                "ALTER SESSION SET TIMEZONE = 'UTC';\n"
-                + query,
+                "ALTER SESSION SET TIMEZONE = 'UTC';\n" + query,
             )
 
         else:

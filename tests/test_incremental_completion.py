@@ -1,7 +1,6 @@
 """Unit tests for atomic incremental completion contracts."""
 
 import unittest
-
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -9,26 +8,19 @@ from src.operations.incremental_completion import (
     finalize_incremental_batch,
     validate_required_keys,
 )
-
 from src.operations.incremental_contract import (
     plan_next_batch,
 )
-
 from src.operations.incremental_watermark import WatermarkPlan
-
 from src.operations.runs import OperationalConflictError
 
 
 class IncrementalCompletionTests(unittest.TestCase):
-
     def setUp(self):
 
         self.db = MagicMock()
 
-        self.conn = (
-            self.db.transaction.return_value
-            .__enter__.return_value
-        )
+        self.conn = self.db.transaction.return_value.__enter__.return_value
 
         self.run_id = uuid4()
 
@@ -71,13 +63,11 @@ class IncrementalCompletionTests(unittest.TestCase):
     def test_empty_required_keys_rejected(self):
 
         with self.assertRaises(ValueError):
-
             validate_required_keys([], "tasks")
 
     def test_duplicate_required_keys_rejected(self):
 
         with self.assertRaises(ValueError):
-
             validate_required_keys(
                 ["extract", "extract"],
                 "tasks",
@@ -91,29 +81,18 @@ class IncrementalCompletionTests(unittest.TestCase):
             [""],
             [" extract "],
         ):
-
-            with self.subTest(keys=keys):
-
-                with self.assertRaises(ValueError):
-
-                    validate_required_keys(keys, "tasks")
+            with self.subTest(keys=keys), self.assertRaises(ValueError):
+                validate_required_keys(keys, "tasks")
 
     def test_missing_run_rejected(self):
 
         self.conn.execute.return_value.fetchone.return_value = None
 
         with self.assertRaises(OperationalConflictError):
-
             self.finalize()
 
-    @patch(
-        "src.operations.incremental_completion."
-        "IncrementalWatermarkStore"
-    )
-    @patch(
-        "src.operations.incremental_completion."
-        "RunCompletionStore"
-    )
+    @patch("src.operations.incremental_completion.IncrementalWatermarkStore")
+    @patch("src.operations.incremental_completion.RunCompletionStore")
     def test_successful_atomic_completion(
         self,
         completion_class,
@@ -148,14 +127,8 @@ class IncrementalCompletionTests(unittest.TestCase):
 
         self.db.transaction.assert_called_once_with()
 
-    @patch(
-        "src.operations.incremental_completion."
-        "IncrementalWatermarkStore"
-    )
-    @patch(
-        "src.operations.incremental_completion."
-        "RunCompletionStore"
-    )
+    @patch("src.operations.incremental_completion.IncrementalWatermarkStore")
+    @patch("src.operations.incremental_completion.RunCompletionStore")
     def test_checkpoint_failure_propagates(
         self,
         completion_class,
@@ -175,38 +148,27 @@ class IncrementalCompletionTests(unittest.TestCase):
         )
 
         with self.assertRaises(OperationalConflictError):
-
             self.finalize()
 
         self.db.transaction.return_value.__exit__.assert_called_once()
 
-        exit_args = (
-            self.db.transaction.return_value.__exit__
-            .call_args.args
-        )
+        exit_args = self.db.transaction.return_value.__exit__.call_args.args
 
         self.assertIs(exit_args[0], OperationalConflictError)
 
-    @patch(
-        "src.operations.incremental_completion."
-        "IncrementalWatermarkStore"
-    )
-    @patch(
-        "src.operations.incremental_completion."
-        "RunCompletionStore"
-    )
+    @patch("src.operations.incremental_completion.IncrementalWatermarkStore")
+    @patch("src.operations.incremental_completion.RunCompletionStore")
     def test_quality_failure_blocks_advancement(
         self,
         completion_class,
         watermark_class,
     ):
 
-        completion_class.return_value.finish_run.side_effect = (
-            OperationalConflictError("Quality gate failed")
+        completion_class.return_value.finish_run.side_effect = OperationalConflictError(
+            "Quality gate failed"
         )
 
         with self.assertRaises(OperationalConflictError):
-
             self.finalize()
 
         watermark_class.return_value.advance_completed_batch.assert_not_called()

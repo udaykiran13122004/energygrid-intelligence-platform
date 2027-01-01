@@ -1,8 +1,7 @@
 """Tests for deterministic incremental batch planning."""
 
 import unittest
-
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from src.operations.incremental_contract import (
     IncrementalBatch,
@@ -14,7 +13,6 @@ from src.operations.incremental_contract import (
 
 
 class IncrementalContractTests(unittest.TestCase):
-
     def test_initial_batch(self):
 
         batch = plan_next_batch(
@@ -74,12 +72,12 @@ class IncrementalContractTests(unittest.TestCase):
 
         self.assertEqual(
             batch.window_start,
-            datetime(2024, 7, 1, tzinfo=timezone.utc),
+            datetime(2024, 7, 1, tzinfo=UTC),
         )
 
         self.assertEqual(
             batch.window_end,
-            datetime(2024, 7, 2, tzinfo=timezone.utc),
+            datetime(2024, 7, 2, tzinfo=UTC),
         )
 
     def test_no_available_data(self):
@@ -100,17 +98,12 @@ class IncrementalContractTests(unittest.TestCase):
             "20240701",
             None,
         ):
-
-            with self.subTest(value=value):
-
-                with self.assertRaises(ValueError):
-
-                    parse_day(value)
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                parse_day(value)
 
     def test_checkpoint_before_bootstrap(self):
 
         with self.assertRaises(ValueError):
-
             plan_next_batch(
                 "2024-07-02",
                 "2024-07-04",
@@ -120,7 +113,6 @@ class IncrementalContractTests(unittest.TestCase):
     def test_checkpoint_beyond_availability(self):
 
         with self.assertRaises(ValueError):
-
             plan_next_batch(
                 "2024-07-01",
                 "2024-07-02",
@@ -139,16 +131,16 @@ class IncrementalContractTests(unittest.TestCase):
     def test_invalid_checkpoint_version(self):
 
         with self.assertRaises(ValueError):
-
-            decode_position({
-                "version": 2,
-                "next_window_start": "2024-07-02",
-            })
+            decode_position(
+                {
+                    "version": 2,
+                    "next_window_start": "2024-07-02",
+                }
+            )
 
     def test_invalid_batch_length(self):
 
         with self.assertRaises(ValueError):
-
             IncrementalBatch(
                 date(2024, 7, 1),
                 date(2024, 7, 3),
@@ -175,7 +167,6 @@ class IncrementalContractTests(unittest.TestCase):
     def test_inverted_availability(self):
 
         with self.assertRaises(ValueError):
-
             plan_next_batch(
                 "2024-07-02",
                 "2024-07-01",

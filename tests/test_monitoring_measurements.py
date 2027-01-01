@@ -1,7 +1,6 @@
 import os
 import unittest
-
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -10,26 +9,20 @@ from src.monitoring.measurements import (
     record_count_difference,
     record_count_ratio_pct,
 )
-
 from src.monitoring.metrics import (
     MetricStore,
     evaluate_measurement,
 )
-
 from src.monitoring.store import (
-    MonitoringStore,
     MonitoringConflictError,
+    MonitoringStore,
 )
-
 from src.operations.db import OpsDatabase
 
 
 class MeasurementTests(unittest.TestCase):
-
     def setUp(self):
-        self.reference = datetime(
-            2024, 7, 2, tzinfo=timezone.utc
-        )
+        self.reference = datetime(2024, 7, 2, tzinfo=UTC)
 
     def test_historical_window_freshness(self):
         latest = self.reference - timedelta(hours=1)
@@ -39,18 +32,14 @@ class MeasurementTests(unittest.TestCase):
         )
 
     def test_freshness_fractional_seconds(self):
-        latest = self.reference - timedelta(
-            seconds=1, microseconds=500000
-        )
+        latest = self.reference - timedelta(seconds=1, microseconds=500000)
         self.assertEqual(
             freshness_lag_seconds(latest, self.reference),
             Decimal("1.5"),
         )
 
     def test_missing_observation(self):
-        self.assertIsNone(
-            freshness_lag_seconds(None, self.reference)
-        )
+        self.assertIsNone(freshness_lag_seconds(None, self.reference))
 
     def test_future_observation(self):
         with self.assertRaises(ValueError):
@@ -67,24 +56,16 @@ class MeasurementTests(unittest.TestCase):
             )
 
     def test_complete_dataset(self):
-        self.assertEqual(
-            record_count_difference(706, 706), 0
-        )
+        self.assertEqual(record_count_difference(706, 706), 0)
 
     def test_missing_records(self):
-        self.assertEqual(
-            record_count_difference(706, 700), 6
-        )
+        self.assertEqual(record_count_difference(706, 700), 6)
 
     def test_unexpected_records(self):
-        self.assertEqual(
-            record_count_difference(706, 712), 6
-        )
+        self.assertEqual(record_count_difference(706, 712), 6)
 
     def test_missing_measurement(self):
-        self.assertIsNone(
-            record_count_difference(706, None)
-        )
+        self.assertIsNone(record_count_difference(706, None))
 
     def test_negative_count_rejected(self):
         with self.assertRaises(ValueError):
@@ -106,7 +87,6 @@ class MeasurementTests(unittest.TestCase):
     "PostgreSQL integration tests require explicit activation.",
 )
 class MetricIntegrationTests(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
 
@@ -131,7 +111,7 @@ class MetricIntegrationTests(unittest.TestCase):
 
         rule_key = "__m13_metric_" + uuid4().hex
         target = rule_key
-        observed_at = datetime.now(timezone.utc)
+        observed_at = datetime.now(UTC)
 
         settings = {
             "metric_key": "record_count_difference",
@@ -141,16 +121,24 @@ class MetricIntegrationTests(unittest.TestCase):
         }
 
         with self.db.transaction() as conn:
-
             MonitoringStore(conn).register_rule(
-                rule_key, 1, target,
-                "COMPLETENESS", "ERROR", settings,
+                rule_key,
+                1,
+                target,
+                "COMPLETENESS",
+                "ERROR",
+                settings,
             )
 
             args = (
-                conn, rule_key, 1,
-                "fixture-evidence", "TEST",
-                observed_at, 0, "records",
+                conn,
+                rule_key,
+                1,
+                "fixture-evidence",
+                "TEST",
+                observed_at,
+                0,
+                "records",
             )
 
             first = evaluate_measurement(*args)
@@ -169,19 +157,21 @@ class MetricIntegrationTests(unittest.TestCase):
             )
 
             unknown = evaluate_measurement(
-                conn, rule_key, 1,
-                "missing-evidence", "TEST",
-                observed_at, None, "records",
+                conn,
+                rule_key,
+                1,
+                "missing-evidence",
+                "TEST",
+                observed_at,
+                None,
+                "records",
             )
 
-            self.assertEqual(
-                unknown["evaluation"]["result"], "UNKNOWN"
-            )
+            self.assertEqual(unknown["evaluation"]["result"], "UNKNOWN")
 
             self.assertIsNone(unknown["sample"])
 
             with self.assertRaises(MonitoringConflictError):
-
                 MetricStore(conn).record(
                     target,
                     "record_count_difference",
@@ -192,7 +182,6 @@ class MetricIntegrationTests(unittest.TestCase):
                 )
 
         with self.db.transaction() as conn:
-
             row = conn.execute(
                 """
                 SELECT COUNT(*) AS total

@@ -1,7 +1,6 @@
 """Unit tests for revision-aware watermark management."""
 
 import unittest
-
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -9,17 +8,14 @@ from src.operations.incremental_contract import (
     PIPELINE_KEY,
     plan_next_batch,
 )
-
 from src.operations.incremental_watermark import (
     IncrementalWatermarkStore,
     WatermarkPlan,
 )
-
 from src.operations.runs import OperationalConflictError
 
 
 class IncrementalWatermarkTests(unittest.TestCase):
-
     def setUp(self):
 
         self.conn = MagicMock()
@@ -51,9 +47,7 @@ class IncrementalWatermarkTests(unittest.TestCase):
             "logical_window_end": self.batch.window_end,
         }
 
-        self.conn.execute.return_value.fetchone.return_value = (
-            self.run
-        )
+        self.conn.execute.return_value.fetchone.return_value = self.run
 
     def test_initial_revision(self):
 
@@ -99,7 +93,6 @@ class IncrementalWatermarkTests(unittest.TestCase):
         self.run["status"] = "FAILED"
 
         with self.assertRaises(OperationalConflictError):
-
             self.store.advance_completed_batch(
                 self.run_id,
                 self.plan,
@@ -112,7 +105,6 @@ class IncrementalWatermarkTests(unittest.TestCase):
         self.run["status"] = "RUNNING"
 
         with self.assertRaises(OperationalConflictError):
-
             self.store.advance_completed_batch(
                 self.run_id,
                 self.plan,
@@ -123,7 +115,6 @@ class IncrementalWatermarkTests(unittest.TestCase):
         self.run["pipeline_key"] = "unrelated_pipeline"
 
         with self.assertRaises(OperationalConflictError):
-
             self.store.advance_completed_batch(
                 self.run_id,
                 self.plan,
@@ -134,7 +125,6 @@ class IncrementalWatermarkTests(unittest.TestCase):
         self.run["logical_window_end"] = self.batch.window_start
 
         with self.assertRaises(OperationalConflictError):
-
             self.store.advance_completed_batch(
                 self.run_id,
                 self.plan,
@@ -149,7 +139,6 @@ class IncrementalWatermarkTests(unittest.TestCase):
         }
 
         with self.assertRaises(OperationalConflictError):
-
             self.store.advance_completed_batch(
                 self.run_id,
                 self.plan,
@@ -181,7 +170,6 @@ class IncrementalWatermarkTests(unittest.TestCase):
         self.conn.execute.return_value.fetchone.return_value = None
 
         with self.assertRaises(OperationalConflictError):
-
             self.store.advance_completed_batch(
                 self.run_id,
                 self.plan,
@@ -195,7 +183,6 @@ class IncrementalWatermarkTests(unittest.TestCase):
         )
 
         with self.assertRaises(ValueError):
-
             WatermarkPlan(
                 later,
                 0,

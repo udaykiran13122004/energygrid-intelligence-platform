@@ -1,10 +1,8 @@
 import os
 import stat
 import tomllib
-
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -34,9 +32,7 @@ def validate_config(config):
 
     metrics = eia["metric_types"]
 
-    if len(metrics) != 4 or set(metrics) != {
-        "D", "DF", "NG", "TI"
-    }:
+    if len(metrics) != 4 or set(metrics) != {"D", "DF", "NG", "TI"}:
         raise ValueError("Invalid energy metric configuration")
 
     page_length = eia["page_length"]
@@ -46,11 +42,10 @@ def validate_config(config):
 
     approved_routes = {
         "region_data_route": "electricity/rto/region-data",
-        "fuel_data_route": "electricity/rto/fuel-type-data"
+        "fuel_data_route": "electricity/rto/fuel-type-data",
     }
 
     for name, expected in approved_routes.items():
-
         if eia[name] != expected:
             raise ValueError("Unapproved EIA data route")
 
@@ -60,19 +55,14 @@ def validate_config(config):
         raise ValueError("Weather stations must not be empty")
 
     for details in stations.values():
-
         if details["region"] not in regions:
             raise ValueError("Unknown weather region mapping")
 
     window = config["historical_window"]
 
-    start = date.fromisoformat(
-        window["start_date_inclusive"]
-    )
+    start = date.fromisoformat(window["start_date_inclusive"])
 
-    end = date.fromisoformat(
-        window["end_date_exclusive"]
-    )
+    end = date.fromisoformat(window["end_date_exclusive"])
 
     if start >= end:
         raise ValueError("Invalid historical window")
@@ -85,7 +75,6 @@ def load_config(path=None):
     path = CONFIG_PATH if path is None else Path(path)
 
     with path.open("rb") as file:
-
         config = tomllib.load(file)
 
     return validate_config(config)
@@ -113,10 +102,7 @@ def get_data_root(config=None):
     if not root.is_dir():
         raise ValueError("Data root directory does not exist")
 
-    if (
-        root.is_relative_to(PROJECT_ROOT)
-        or PROJECT_ROOT.is_relative_to(root)
-    ):
+    if root.is_relative_to(PROJECT_ROOT) or PROJECT_ROOT.is_relative_to(root):
         raise ValueError("Data root must be isolated from repository")
 
     return root
@@ -147,11 +133,7 @@ def read_eia_api_key(config=None, project_root=None):
     if config is None:
         config = load_config()
 
-    root = (
-        PROJECT_ROOT
-        if project_root is None
-        else Path(project_root).resolve()
-    )
+    root = PROJECT_ROOT if project_root is None else Path(project_root).resolve()
 
     directory = root / ".secrets"
 
@@ -194,30 +176,15 @@ def get_eia_historical_bounds(config=None):
 
     window = config["historical_window"]
 
-    start_date = date.fromisoformat(
-        window["start_date_inclusive"]
-    )
+    start_date = date.fromisoformat(window["start_date_inclusive"])
 
-    end_date = date.fromisoformat(
-        window["end_date_exclusive"]
-    )
+    end_date = date.fromisoformat(window["end_date_exclusive"])
 
     if start_date >= end_date:
         raise ValueError("Invalid historical window")
 
-    start = datetime.combine(
-        start_date,
-        time.min,
-        tzinfo=timezone.utc
-    ) + timedelta(hours=1)
+    start = datetime.combine(start_date, time.min, tzinfo=UTC) + timedelta(hours=1)
 
-    end = datetime.combine(
-        end_date,
-        time.min,
-        tzinfo=timezone.utc
-    )
+    end = datetime.combine(end_date, time.min, tzinfo=UTC)
 
-    return (
-        start.strftime("%Y-%m-%dT%H"),
-        end.strftime("%Y-%m-%dT%H")
-    )
+    return (start.strftime("%Y-%m-%dT%H"), end.strftime("%Y-%m-%dT%H"))

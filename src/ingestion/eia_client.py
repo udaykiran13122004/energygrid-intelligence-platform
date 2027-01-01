@@ -1,13 +1,8 @@
 import json
-
 from datetime import datetime
 
-from src.settings import (
-    load_config,
-    read_eia_api_key
-)
-
 from src.ingestion.http_client import fetch_bytes
+from src.settings import load_config, read_eia_api_key
 
 
 class EIAResponseError(RuntimeError):
@@ -15,14 +10,8 @@ class EIAResponseError(RuntimeError):
 
 
 DATASETS = {
-    "region_data": {
-        "route": "region_data_route",
-        "dimension": "type"
-    },
-    "fuel_data": {
-        "route": "fuel_data_route",
-        "dimension": "fueltype"
-    }
+    "region_data": {"route": "region_data_route", "dimension": "type"},
+    "fuel_data": {"route": "fuel_data_route", "dimension": "fueltype"},
 }
 
 
@@ -32,36 +21,18 @@ def validate_hour(value):
         raise ValueError("Invalid EIA timestamp")
 
     try:
-
-        timestamp = datetime.strptime(
-            value,
-            "%Y-%m-%dT%H"
-        )
+        timestamp = datetime.strptime(value, "%Y-%m-%dT%H")
 
     except ValueError:
-
-        raise ValueError(
-            "Invalid EIA timestamp"
-        ) from None
+        raise ValueError("Invalid EIA timestamp") from None
 
     if timestamp.strftime("%Y-%m-%dT%H") != value:
-
-        raise ValueError(
-            "EIA timestamp must use canonical format"
-        )
+        raise ValueError("EIA timestamp must use canonical format")
 
     return timestamp
 
 
-def build_query(
-    dataset,
-    start,
-    end,
-    *,
-    config=None,
-    offset=0,
-    length=None
-):
+def build_query(dataset, start, end, *, config=None, offset=0, length=None):
 
     if config is None:
         config = load_config()
@@ -89,19 +60,12 @@ def build_query(
 
     route = settings[definition["route"]]
 
-    endpoint = (
-        settings["base_url"].rstrip("/")
-        + "/"
-        + route.strip("/")
-        + "/data/"
-    )
+    endpoint = settings["base_url"].rstrip("/") + "/" + route.strip("/") + "/data/"
 
     parameters = {
         "frequency": settings["frequency"],
         "data[0]": "value",
-        "facets[respondent][]": list(
-            settings["respondents"]
-        ),
+        "facets[respondent][]": list(settings["respondents"]),
         "start": start,
         "end": end,
         "sort[0][column]": "period",
@@ -111,42 +75,27 @@ def build_query(
         "sort[2][column]": dimension,
         "sort[2][direction]": "asc",
         "offset": offset,
-        "length": length
+        "length": length,
     }
 
     if dataset == "region_data":
-
-        parameters["facets[type][]"] = list(
-            settings["metric_types"]
-        )
+        parameters["facets[type][]"] = list(settings["metric_types"])
 
     return endpoint, parameters
 
 
 def reject_json_constant(value):
 
-    raise EIAResponseError(
-        "Unsupported JSON numeric constant"
-    )
+    raise EIAResponseError("Unsupported JSON numeric constant")
 
 
 def parse_response(content, offset, length):
 
     try:
+        payload = json.loads(content, parse_constant=reject_json_constant)
 
-        payload = json.loads(
-            content,
-            parse_constant=reject_json_constant
-        )
-
-    except (
-        json.JSONDecodeError,
-        UnicodeDecodeError
-    ):
-
-        raise EIAResponseError(
-            "Invalid EIA JSON response"
-        ) from None
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise EIAResponseError("Invalid EIA JSON response") from None
 
     if not isinstance(payload, dict):
         raise EIAResponseError("Invalid EIA payload")
@@ -154,121 +103,61 @@ def parse_response(content, offset, length):
     response = payload.get("response")
 
     if not isinstance(response, dict):
-
-        raise EIAResponseError(
-            "Missing EIA response object"
-        )
+        raise EIAResponseError("Missing EIA response object")
 
     total = response.get("total")
 
     if isinstance(total, str):
-
         if not total.isascii() or not total.isdecimal():
-
-            raise EIAResponseError(
-                "Invalid EIA total"
-            )
+            raise EIAResponseError("Invalid EIA total")
 
         try:
             total = int(total)
         except ValueError:
-            raise EIAResponseError(
-                "Invalid EIA total"
-            ) from None
+            raise EIAResponseError("Invalid EIA total") from None
 
     if type(total) is not int or total < 0:
-
-        raise EIAResponseError(
-            "Invalid EIA total"
-        )
+        raise EIAResponseError("Invalid EIA total")
 
     records = response.get("data")
 
     if not isinstance(records, list):
+        raise EIAResponseError("Missing EIA records")
 
-        raise EIAResponseError(
-            "Missing EIA records"
-        )
-
-    if not all(
-        isinstance(record, dict)
-        for record in records
-    ):
-
-        raise EIAResponseError(
-            "Invalid EIA record structure"
-        )
+    if not all(isinstance(record, dict) for record in records):
+        raise EIAResponseError("Invalid EIA record structure")
 
     if len(records) > length:
-
-        raise EIAResponseError(
-            "EIA response exceeds requested page length"
-        )
+        raise EIAResponseError("EIA response exceeds requested page length")
 
     if records and offset + len(records) > total:
+        raise EIAResponseError("Inconsistent EIA response total")
 
-        raise EIAResponseError(
-            "Inconsistent EIA response total"
-        )
-
-    return {
-        "total": total,
-        "records": records,
-        "offset": offset,
-        "length": length
-    }
+    return {"total": total, "records": records, "offset": offset, "length": length}
 
 
-def fetch_page(
-    dataset,
-    start,
-    end,
-    *,
-    config=None,
-    offset=0,
-    length=None
-):
+def fetch_page(dataset, start, end, *, config=None, offset=0, length=None):
 
     if config is None:
         config = load_config()
 
     endpoint, parameters = build_query(
-        dataset,
-        start,
-        end,
-        config=config,
-        offset=offset,
-        length=length
+        dataset, start, end, config=config, offset=offset, length=length
     )
 
     api_key = read_eia_api_key(config)
 
-    request_parameters = {
-        **parameters,
-        "api_key": api_key
-    }
+    request_parameters = {**parameters, "api_key": api_key}
 
     content = fetch_bytes(
-        endpoint,
-        request_parameters,
-        timeout_seconds=config["eia"]["timeout_seconds"]
+        endpoint, request_parameters, timeout_seconds=config["eia"]["timeout_seconds"]
     )
 
-    result = parse_response(
-        content,
-        parameters["offset"],
-        parameters["length"]
-    )
+    result = parse_response(content, parameters["offset"], parameters["length"])
 
-    serialized = json.dumps(
-        result,
-        ensure_ascii=False
-    )
+    serialized = json.dumps(result, ensure_ascii=False)
 
     if api_key in serialized:
-
-        raise EIAResponseError(
-            "Credential detected in source records"
-        )
+        raise EIAResponseError("Credential detected in source records")
 
     return result

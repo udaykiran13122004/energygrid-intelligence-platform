@@ -1,27 +1,19 @@
 """Non-interactive dbt runtime for EnergyGrid orchestration."""
 
-import os
-import sys
 import json
-import stat
+import os
 import re
-
+import stat
+import sys
 from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parents[2]
 
-CONFIG_DIRECTORY = (
-    Path.home() / ".config/energygrid/dbt"
-)
+CONFIG_DIRECTORY = Path.home() / ".config/energygrid/dbt"
 
-CREDENTIALS_FILE = (
-    CONFIG_DIRECTORY / "runtime_credentials.json"
-)
+CREDENTIALS_FILE = CONFIG_DIRECTORY / "runtime_credentials.json"
 
-DBT_BINARY = (
-    Path.home() / ".venvs/energygrid-dbt/bin/dbt"
-)
+DBT_BINARY = Path.home() / ".venvs/energygrid-dbt/bin/dbt"
 
 PROJECT_DIRECTORY = ROOT / "dbt/energygrid"
 
@@ -33,10 +25,7 @@ def validate_private_file(path):
 
     info = path.stat()
 
-    if (
-        info.st_uid != os.getuid()
-        or stat.S_IMODE(info.st_mode) & 0o077
-    ):
+    if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
         raise RuntimeError("Unsafe private file permissions.")
 
 
@@ -54,9 +43,7 @@ def main():
 
     validate_private_file(CREDENTIALS_FILE)
 
-    credentials = json.loads(
-        CREDENTIALS_FILE.read_text(encoding="utf-8")
-    )
+    credentials = json.loads(CREDENTIALS_FILE.read_text(encoding="utf-8"))
 
     account = credentials["account"]
     passphrase = credentials["passphrase"]
@@ -87,12 +74,14 @@ def main():
 
     environment = os.environ.copy()
 
-    environment.update({
-        "ENERGYGRID_SNOWFLAKE_ACCOUNT": account,
-        "ENERGYGRID_DBT_PRIVATE_KEY_PATH": str(key_path),
-        "DBT_ENV_SECRET_ENERGYGRID_KEY_PASSPHRASE": passphrase,
-        "PYTHONNOUSERSITE": "1",
-    })
+    environment.update(
+        {
+            "ENERGYGRID_SNOWFLAKE_ACCOUNT": account,
+            "ENERGYGRID_DBT_PRIVATE_KEY_PATH": str(key_path),
+            "DBT_ENV_SECRET_ENERGYGRID_KEY_PASSPHRASE": passphrase,
+            "PYTHONNOUSERSITE": "1",
+        }
+    )
 
     arguments = [
         str(DBT_BINARY),
@@ -113,12 +102,8 @@ def main():
 
 
 if __name__ == "__main__":
-
     try:
         main()
 
     except (OSError, ValueError, KeyError, RuntimeError, TypeError) as exc:
-
-        raise SystemExit(
-            f"dbt launcher failed: {type(exc).__name__}"
-        ) from None
+        raise SystemExit(f"dbt launcher failed: {type(exc).__name__}") from None

@@ -45,3 +45,8 @@ dbt_packages/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Generated test and coverage reports
+/coverage.xml
+/coverage.json
+/test-results/

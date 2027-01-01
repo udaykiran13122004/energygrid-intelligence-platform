@@ -1,18 +1,15 @@
 """Reusable tracked pipeline execution interface."""
 
-from src.operations.db import OpsDatabase
-
-from src.operations.runs import (
-    PipelineRunStore,
-    OperationalConflictError,
-)
-
-from src.operations.tasks import TaskAttemptStore
 from src.operations.completion import RunCompletionStore
+from src.operations.db import OpsDatabase
+from src.operations.runs import (
+    OperationalConflictError,
+    PipelineRunStore,
+)
+from src.operations.tasks import TaskAttemptStore
 
 
 class TrackedPipeline:
-
     def __init__(self, db=None):
 
         self.db = db if db is not None else OpsDatabase()
@@ -29,7 +26,6 @@ class TrackedPipeline:
     ):
 
         with self.db.transaction() as conn:
-
             store = PipelineRunStore(conn)
 
             store.register_pipeline(
@@ -50,14 +46,12 @@ class TrackedPipeline:
             run_id = run["run_id"]
 
             if run["status"] == "QUEUED":
-
                 store.start_run(run_id)
 
             elif run["status"] not in {
                 "RUNNING",
                 "SUCCEEDED",
             }:
-
                 raise OperationalConflictError(
                     "Existing pipeline run cannot be resumed."
                 )
@@ -73,11 +67,9 @@ class TrackedPipeline:
     ):
 
         if not callable(action):
-
             raise TypeError("Task action must be callable.")
 
         with self.db.transaction() as conn:
-
             store = TaskAttemptStore(conn)
 
             attempt, created = store.start_attempt(
@@ -89,9 +81,7 @@ class TrackedPipeline:
             attempt_id = attempt["task_attempt_id"]
 
             if not created:
-
                 if attempt["status"] == "SUCCEEDED":
-
                     return False
 
                 raise OperationalConflictError(
@@ -99,15 +89,12 @@ class TrackedPipeline:
                 )
 
         try:
-
             action()
 
         except Exception as exc:
-
             error_type = type(exc).__name__
 
             with self.db.transaction() as conn:
-
                 store = TaskAttemptStore(conn)
 
                 store.finish_attempt(
@@ -118,12 +105,9 @@ class TrackedPipeline:
                     error_message=error_type,
                 )
 
-            raise RuntimeError(
-                f"Tracked task failed: {error_type}"
-            ) from None
+            raise RuntimeError(f"Tracked task failed: {error_type}") from None
 
         with self.db.transaction() as conn:
-
             store = TaskAttemptStore(conn)
 
             store.finish_attempt(
@@ -142,7 +126,6 @@ class TrackedPipeline:
     ):
 
         with self.db.transaction() as conn:
-
             store = RunCompletionStore(conn)
 
             return store.finish_run(
@@ -159,7 +142,6 @@ class TrackedPipeline:
     ):
 
         with self.db.transaction() as conn:
-
             store = RunCompletionStore(conn)
 
             return store.finish_run(

@@ -3,23 +3,20 @@
 from dataclasses import dataclass
 
 from src.operations.artifacts import ArtifactCheckpointStore
-
 from src.operations.incremental_contract import (
+    PARTITION_KEY,
     PIPELINE_KEY,
     STREAM_KEY,
-    PARTITION_KEY,
     IncrementalBatch,
     decode_position,
     parse_day,
     plan_next_batch,
 )
-
 from src.operations.runs import OperationalConflictError
 
 
 @dataclass(frozen=True, slots=True)
 class WatermarkPlan:
-
     batch: IncrementalBatch
     expected_revision: int
     bootstrap_start: str
@@ -29,10 +26,7 @@ class WatermarkPlan:
         if not isinstance(self.batch, IncrementalBatch):
             raise ValueError("Invalid incremental batch.")
 
-        if (
-            type(self.expected_revision) is not int
-            or self.expected_revision < 0
-        ):
+        if type(self.expected_revision) is not int or self.expected_revision < 0:
             raise ValueError("Invalid checkpoint revision.")
 
         bootstrap = parse_day(self.bootstrap_start)
@@ -40,17 +34,11 @@ class WatermarkPlan:
         if self.batch.start < bootstrap:
             raise ValueError("Batch precedes bootstrap.")
 
-        if (
-            self.expected_revision == 0
-            and self.batch.start != bootstrap
-        ):
-            raise ValueError(
-                "Initial batch must begin at bootstrap."
-            )
+        if self.expected_revision == 0 and self.batch.start != bootstrap:
+            raise ValueError("Initial batch must begin at bootstrap.")
 
 
 class IncrementalWatermarkStore:
-
     def __init__(self, conn):
 
         self.conn = conn
@@ -72,14 +60,11 @@ class IncrementalWatermarkStore:
         revision = 0
 
         if checkpoint is not None:
-
             position = checkpoint["position"]
             revision = checkpoint["revision"]
 
             if type(revision) is not int or revision < 1:
-                raise OperationalConflictError(
-                    "Invalid stored checkpoint revision."
-                )
+                raise OperationalConflictError("Invalid stored checkpoint revision.")
 
         batch = plan_next_batch(
             bootstrap_start=bootstrap_start,
@@ -118,9 +103,7 @@ class IncrementalWatermarkStore:
         ).fetchone()
 
         if run is None:
-            raise OperationalConflictError(
-                "Pipeline run not found."
-            )
+            raise OperationalConflictError("Pipeline run not found.")
 
         if run["pipeline_key"] != PIPELINE_KEY:
             raise OperationalConflictError(
@@ -128,9 +111,7 @@ class IncrementalWatermarkStore:
             )
 
         if run["status"] != "SUCCEEDED":
-            raise OperationalConflictError(
-                "Pipeline execution is not successful."
-            )
+            raise OperationalConflictError("Pipeline execution is not successful.")
 
         batch = plan.batch
 
@@ -145,15 +126,10 @@ class IncrementalWatermarkStore:
         checkpoint = self.current_checkpoint()
 
         if checkpoint is None:
-
             if plan.expected_revision != 0:
-
-                raise OperationalConflictError(
-                    "Expected checkpoint is missing."
-                )
+                raise OperationalConflictError("Expected checkpoint is missing.")
 
         else:
-
             revision = checkpoint["revision"]
             position = checkpoint["position"]
 
@@ -164,15 +140,10 @@ class IncrementalWatermarkStore:
             )
 
             if not replay_matches:
-
                 if revision != plan.expected_revision:
-
-                    raise OperationalConflictError(
-                        "Stale incremental watermark plan."
-                    )
+                    raise OperationalConflictError("Stale incremental watermark plan.")
 
                 if decode_position(position) != batch.start:
-
                     raise OperationalConflictError(
                         "Non-contiguous checkpoint advancement."
                     )

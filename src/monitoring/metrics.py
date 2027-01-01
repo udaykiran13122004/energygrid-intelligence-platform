@@ -3,20 +3,17 @@
 from uuid import UUID
 
 from src.monitoring.measurements import utc_datetime
-
 from src.monitoring.rules import (
     numeric_value,
     require_text,
 )
-
 from src.monitoring.store import (
-    MonitoringStore,
     MonitoringConflictError,
+    MonitoringStore,
 )
 
 
 class MetricStore:
-
     def __init__(self, conn):
 
         self.conn = conn
@@ -42,9 +39,7 @@ class MetricStore:
 
         value = numeric_value(value)
 
-        observed_at = utc_datetime(
-            observed_at, "observed_at"
-        )
+        observed_at = utc_datetime(observed_at, "observed_at")
 
         if source_run_id is not None:
             source_run_id = UUID(str(source_run_id))
@@ -68,8 +63,13 @@ class MetricStore:
             RETURNING *
             """,
             (
-                target_key, metric_key, evidence_key,
-                value, unit, observed_at, source_run_id,
+                target_key,
+                metric_key,
+                evidence_key,
+                value,
+                unit,
+                observed_at,
+                source_run_id,
             ),
         ).fetchone()
 
@@ -94,13 +94,8 @@ class MetricStore:
             "source_run_id": source_run_id,
         }
 
-        if any(
-            row[key] != val
-            for key, val in expected.items()
-        ):
-            raise MonitoringConflictError(
-                "Conflicting metric sample evidence."
-            )
+        if any(row[key] != val for key, val in expected.items()):
+            raise MonitoringConflictError("Conflicting metric sample evidence.")
 
         return row, False
 
@@ -120,28 +115,23 @@ def evaluate_measurement(
 
     monitoring = MonitoringStore(conn)
 
-    rule = monitoring.get_rule(
-        rule_key, rule_version
-    )
+    rule = monitoring.get_rule(rule_key, rule_version)
 
-    evaluation, evaluation_created = (
-        monitoring.evaluate_and_record(
-            rule_key,
-            rule_version,
-            evidence_key,
-            source_system,
-            observed_at,
-            value,
-            unit,
-            source_run_id,
-        )
+    evaluation, evaluation_created = monitoring.evaluate_and_record(
+        rule_key,
+        rule_version,
+        evidence_key,
+        source_system,
+        observed_at,
+        value,
+        unit,
+        source_run_id,
     )
 
     sample = None
     sample_created = False
 
     if evaluation["result"] in {"PASSED", "FAILED"}:
-
         sample, sample_created = MetricStore(conn).record(
             rule["target_key"],
             rule["settings"]["metric_key"],

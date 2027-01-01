@@ -5,7 +5,6 @@ import json
 from src.monitoring.rules import require_text
 from src.monitoring.store import MonitoringConflictError
 
-
 SEVERITY_RANK = {
     "WARNING": 1,
     "ERROR": 2,
@@ -14,7 +13,6 @@ SEVERITY_RANK = {
 
 
 class AlertEngine:
-
     def __init__(self, conn):
         self.conn = conn
 
@@ -99,10 +97,7 @@ class AlertEngine:
         ).fetchone()
 
         if existing is not None:
-
-            return self._result(
-                "REPLAY", existing["incident_id"]
-            )
+            return self._result("REPLAY", existing["incident_id"])
 
         latest = self.conn.execute(
             """
@@ -118,10 +113,7 @@ class AlertEngine:
             (rule_key, version),
         ).fetchone()
 
-        if (
-            latest["evaluation_id"]
-            != evaluation["evaluation_id"]
-        ):
+        if latest["evaluation_id"] != evaluation["evaluation_id"]:
             return self._result("STALE")
 
         incident = self.conn.execute(
@@ -145,15 +137,13 @@ class AlertEngine:
 
         if (
             incident is not None
-            and evaluation["observed_at"]
-            <= incident["last_observed_at"]
+            and evaluation["observed_at"] <= incident["last_observed_at"]
         ):
             return self._result("STALE")
 
         event_key = f"evaluation:{evaluation_id}"
 
         if result == "PASSED":
-
             if incident is None:
                 return self._result("NO_ACTION")
 
@@ -186,9 +176,7 @@ class AlertEngine:
                 f"{rule_key}: newer passing evidence.",
             )
 
-            return self._result(
-                "RESOLVED", updated["incident_id"]
-            )
+            return self._result("RESOLVED", updated["incident_id"])
 
         if result not in {"FAILED", "ERROR"}:
             raise ValueError("Unsupported evaluation result.")
@@ -202,7 +190,6 @@ class AlertEngine:
         escalated = False
 
         if opened:
-
             incident = self.conn.execute(
                 """
                 INSERT INTO monitoring.incidents (
@@ -225,11 +212,7 @@ class AlertEngine:
             ).fetchone()
 
         else:
-
-            escalated = (
-                SEVERITY_RANK[severity]
-                > SEVERITY_RANK[incident["severity"]]
-            )
+            escalated = SEVERITY_RANK[severity] > SEVERITY_RANK[incident["severity"]]
 
             if not escalated:
                 severity = incident["severity"]
@@ -256,10 +239,7 @@ class AlertEngine:
 
         event_type = "OPENED" if opened else "REOBSERVED"
 
-        message = (
-            f"{rule_key}: {result}. "
-            f"{evaluation['message']}"
-        )
+        message = f"{rule_key}: {result}. {evaluation['message']}"
 
         if escalated:
             message += f" Severity escalated to {severity}."
@@ -275,7 +255,6 @@ class AlertEngine:
         alert_created = opened or escalated
 
         if alert_created:
-
             self.conn.execute(
                 """
                 INSERT INTO monitoring.alerts (
@@ -350,22 +329,16 @@ class AlertEngine:
         ).fetchone()
 
         if existing is not None:
-
             if (
                 existing["message"] != message
                 or existing["event_type"] != "ACKNOWLEDGED"
             ):
-                raise MonitoringConflictError(
-                    "Conflicting acknowledgement evidence."
-                )
+                raise MonitoringConflictError("Conflicting acknowledgement evidence.")
 
             return self._result("REPLAY", incident_id)
 
         if incident["status"] != "OPEN":
-
-            raise MonitoringConflictError(
-                "Only an open incident can be acknowledged."
-            )
+            raise MonitoringConflictError("Only an open incident can be acknowledged.")
 
         self.conn.execute(
             """
@@ -388,6 +361,4 @@ class AlertEngine:
             message,
         )
 
-        return self._result(
-            "ACKNOWLEDGED", incident_id
-        )
+        return self._result("ACKNOWLEDGED", incident_id)

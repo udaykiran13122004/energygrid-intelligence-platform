@@ -3,35 +3,20 @@ import json
 import os
 import time
 import uuid
-
 from collections import Counter, defaultdict
 
 from confluent_kafka.admin import AdminClient
 
-from src.settings import load_config, get_storage_path
-
+from src.settings import get_storage_path, load_config
 from src.storage.raw_sync import plan_raw_publications
-
-from src.streaming.kafka_config import load_kafka_config
-
-from src.streaming.event_contract import encode_json
-
-from src.streaming.historical_baseline import (
-    iter_baseline_events
-)
-
-from src.streaming.raw_events import iter_raw_events
-
-from src.streaming.incremental_publish import (
-    load_poll_events,
-    require_ready_ledger
-)
-
-from src.streaming.publication_ledger import connect_ledger
-
-from src.streaming.pending_recovery import reconcile_ledger
-
 from src.streaming.event_consumer import create_consumer
+from src.streaming.event_contract import encode_json
+from src.streaming.historical_baseline import iter_baseline_events
+from src.streaming.incremental_publish import load_poll_events, require_ready_ledger
+from src.streaming.kafka_config import load_kafka_config
+from src.streaming.pending_recovery import reconcile_ledger
+from src.streaming.publication_ledger import connect_ledger
+from src.streaming.raw_events import iter_raw_events
 
 
 def source_signature(event):
@@ -40,9 +25,7 @@ def source_signature(event):
         event["observation_id"],
         event["dataset"],
         event["ingestion_mode"],
-        hashlib.sha256(
-            encode_json(event)
-        ).hexdigest()
+        hashlib.sha256(encode_json(event)).hexdigest(),
     )
 
 
@@ -53,75 +36,62 @@ def build_source_inventory(config):
     historical_ids = set()
 
     for event in iter_baseline_events(config):
-
         event_id = event["event_id"]
 
-        assert event_id not in historical_ids
+        if not event_id not in historical_ids:
+            raise AssertionError()
 
         historical_ids.add(event_id)
 
-        expected[event_id].add(
-            source_signature(event)
-        )
+        expected[event_id].add(source_signature(event))
 
-    directory = (
-        get_storage_path("audit_directory", config)
-        / "incremental_poll"
-    )
+    directory = get_storage_path("audit_directory", config) / "incremental_poll"
 
     incremental_ids = set()
 
     poll_count = 0
 
     for path in sorted(directory.glob("poll-*.json")):
-
         report = json.loads(path.read_text())
 
         if report["status"] != "READY":
             continue
 
-        events = load_poll_events(
-            report["run_id"],
-            config
-        )
+        events = load_poll_events(report["run_id"], config)
 
         poll_count += 1
 
         for event in events:
-
             incremental_ids.add(event["event_id"])
 
-            expected[event["event_id"]].add(
-                source_signature(event)
-            )
+            expected[event["event_id"]].add(source_signature(event))
 
     raw_ids = set()
 
     raw_counts = Counter()
 
     for event in iter_raw_events(config):
-
         raw_ids.add(event["event_id"])
 
         raw_counts[event["dataset"]] += 1
 
     plan = plan_raw_publications(config)
 
-    assert raw_ids == set(expected)
+    if not raw_ids == set(expected):
+        raise AssertionError()
 
-    assert sum(raw_counts.values()) == plan["record_count"]
+    if not sum(raw_counts.values()) == plan["record_count"]:
+        raise AssertionError()
 
     evidence = {
         "historical_unique_events": len(historical_ids),
         "incremental_poll_unique_events": len(incremental_ids),
-        "historical_incremental_overlap": len(
-            historical_ids & incremental_ids
-        ),
+        "historical_incremental_overlap": len(historical_ids & incremental_ids),
         "validated_incremental_polls": poll_count,
         "raw_publications": plan["publication_count"],
         "raw_record_count": plan["record_count"],
         "raw_unique_events": len(raw_ids),
-        "raw_dataset_counts": dict(raw_counts)
+        "raw_dataset_counts": dict(raw_counts),
     }
 
     return expected, evidence
@@ -131,9 +101,8 @@ def verify_source_to_ledger(connection, expected):
 
     require_ready_ledger(connection)
 
-    assert connection.execute(
-        "PRAGMA integrity_check"
-    ).fetchone()[0] == "ok"
+    if not connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok":
+        raise AssertionError()
 
     rows = connection.execute("""
         SELECT event_id, observation_id,
@@ -149,16 +118,19 @@ def verify_source_to_ledger(connection, expected):
     mode_counts = Counter()
 
     for row in rows:
-
         event_id = row[0]
 
-        assert event_id not in seen
+        if not event_id not in seen:
+            raise AssertionError()
 
-        assert event_id in expected
+        if event_id not in expected:
+            raise AssertionError()
 
-        assert row[1:5] in expected[event_id]
+        if row[1:5] not in expected[event_id]:
+            raise AssertionError()
 
-        assert row[5] == "ACKNOWLEDGED"
+        if not row[5] == "ACKNOWLEDGED":
+            raise AssertionError()
 
         seen.add(event_id)
 
@@ -166,11 +138,10 @@ def verify_source_to_ledger(connection, expected):
 
         mode_counts[row[3]] += 1
 
-    assert seen == set(expected)
+    if not seen == set(expected):
+        raise AssertionError()
 
-    digest = hashlib.sha256(
-        "\n".join(sorted(seen)).encode("utf-8")
-    ).hexdigest()
+    digest = hashlib.sha256("\n".join(sorted(seen)).encode("utf-8")).hexdigest()
 
     return {
         "verified_ledger_records": len(seen),
@@ -180,7 +151,7 @@ def verify_source_to_ledger(connection, expected):
         "source_content_mismatches": 0,
         "missing_ledger_events": 0,
         "unexpected_ledger_events": 0,
-        "duplicate_ledger_events": 0
+        "duplicate_ledger_events": 0,
     }
 
 
@@ -194,92 +165,67 @@ def main():
 
     run_id = uuid.uuid4().hex
 
-    lock = (
-        get_storage_path("checkpoint_directory", config)
-        / "kafka_incremental.lock"
-    )
+    lock = get_storage_path("checkpoint_directory", config) / "kafka_incremental.lock"
 
     with lock.open("x", encoding="utf-8") as marker:
-
         marker.write(run_id + "\n")
 
     try:
-
         expected, source = build_source_inventory(config)
 
-        print(
-            "Verified source events:",
-            len(expected),
-            flush=True
-        )
+        print("Verified source events:", len(expected), flush=True)
 
         connection = connect_ledger(config)
 
         try:
-
-            ledger = verify_source_to_ledger(
-                connection, expected
-            )
+            ledger = verify_source_to_ledger(connection, expected)
 
             print(
-                "Verified ledger events:",
-                ledger["verified_ledger_records"],
-                flush=True
+                "Verified ledger events:", ledger["verified_ledger_records"], flush=True
             )
 
-            admin = AdminClient({
-                "bootstrap.servers": settings["bootstrap_servers"]
-            })
+            admin = AdminClient({"bootstrap.servers": settings["bootstrap_servers"]})
 
             group = "energygrid.final-reconciliation." + run_id
 
             consumer = create_consumer(group, config)
 
             try:
-
-                broker = reconcile_ledger(
-                    connection,
-                    admin,
-                    settings,
-                    consumer,
-                    config
-                )
+                broker = reconcile_ledger(connection, admin, settings, consumer, config)
 
             finally:
-
                 consumer.close()
 
-            assert broker["status"] == "COMPLETED"
+            if not broker["status"] == "COMPLETED":
+                raise AssertionError()
 
-            assert broker["pending_before"] == 0
+            if not broker["pending_before"] == 0:
+                raise AssertionError()
 
-            assert broker["pending_after"] == 0
+            if not broker["pending_after"] == 0:
+                raise AssertionError()
 
-            assert broker["recovered_acknowledgements"] == 0
+            if not broker["recovered_acknowledgements"] == 0:
+                raise AssertionError()
 
-            assert (
-                broker["verified_kafka_records"]
+            if (
+                not broker["verified_kafka_records"]
                 == ledger["verified_ledger_records"]
                 == len(expected)
+            ):
+                raise AssertionError()
+
+            if not broker["dataset_counts"] == ledger["ledger_dataset_counts"]:
+                raise AssertionError()
+
+            if not verify_source_to_ledger(connection, expected) == ledger:
+                raise AssertionError()
+
+            admin.delete_consumer_groups([group], request_timeout=15)[group].result(
+                timeout=20
             )
 
-            assert broker["dataset_counts"] == (
-                ledger["ledger_dataset_counts"]
-            )
-
-            assert verify_source_to_ledger(
-                connection, expected
-            ) == ledger
-
-            admin.delete_consumer_groups(
-                [group],
-                request_timeout=15
-            )[group].result(timeout=20)
-
-            print(
-                "Verified Kafka messages:",
-                broker["verified_kafka_records"]
-            )
+            print("Verified Kafka messages:", broker["verified_kafka_records"])
 
             print("Temporary audit consumer group: DELETED")
 
@@ -291,25 +237,17 @@ def main():
                 "kafka_content_mismatches": 0,
                 "missing_kafka_events": 0,
                 "duplicate_kafka_events": 0,
-                "elapsed_seconds": round(
-                    time.perf_counter() - started, 3
-                ),
-                "status": "PASSED"
+                "elapsed_seconds": round(time.perf_counter() - started, 3),
+                "status": "PASSED",
             }
 
-            directory = (
-                get_storage_path("audit_directory", config)
-                / "kafka_recovery"
-            )
+            directory = get_storage_path("audit_directory", config) / "kafka_recovery"
 
             directory.mkdir(parents=True, exist_ok=True)
 
-            path = directory / (
-                f"final-reconciliation-{run_id}.json"
-            )
+            path = directory / (f"final-reconciliation-{run_id}.json")
 
             with path.open("x", encoding="utf-8") as file:
-
                 json.dump(evidence, file, indent=4)
 
                 file.write("\n")
@@ -325,14 +263,11 @@ def main():
             print("=" * 60)
 
         finally:
-
             connection.close()
 
     finally:
-
         lock.unlink()
 
 
 if __name__ == "__main__":
-
     main()

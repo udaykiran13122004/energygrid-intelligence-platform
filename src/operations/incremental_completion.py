@@ -1,34 +1,25 @@
 """Atomic incremental run completion and watermark advancement."""
 
 from src.operations.completion import RunCompletionStore
-
 from src.operations.incremental_watermark import (
     IncrementalWatermarkStore,
     WatermarkPlan,
 )
-
 from src.operations.runs import OperationalConflictError
 
 
 def validate_required_keys(values, field):
 
     if not isinstance(values, (list, tuple)) or not values:
-
-        raise ValueError(
-            f"{field} must contain mandatory validation keys."
-        )
+        raise ValueError(f"{field} must contain mandatory validation keys.")
 
     if any(
-        not isinstance(value, str)
-        or not value.strip()
-        or value != value.strip()
+        not isinstance(value, str) or not value.strip() or value != value.strip()
         for value in values
     ):
-
         raise ValueError(f"Invalid {field}.")
 
     if len(set(values)) != len(values):
-
         raise ValueError(f"Duplicate {field}.")
 
     return tuple(values)
@@ -44,7 +35,6 @@ def finalize_incremental_batch(
     """Commit run completion and checkpoint advancement together."""
 
     if not isinstance(plan, WatermarkPlan):
-
         raise ValueError("Invalid incremental watermark plan.")
 
     tasks = validate_required_keys(
@@ -58,7 +48,6 @@ def finalize_incremental_batch(
     )
 
     with db.transaction() as conn:
-
         completion = RunCompletionStore(conn)
 
         watermark = IncrementalWatermarkStore(conn)
@@ -74,26 +63,17 @@ def finalize_incremental_batch(
         ).fetchone()
 
         if run is None:
-
-            raise OperationalConflictError(
-                "Incremental run not found."
-            )
+            raise OperationalConflictError("Incremental run not found.")
 
         if run["status"] == "SUCCEEDED":
-
             checkpoint = watermark.current_checkpoint()
 
             if (
                 checkpoint is None
                 or checkpoint["updated_by_run_id"] != run["run_id"]
-                or checkpoint["revision"] != (
-                    plan.expected_revision + 1
-                )
-                or checkpoint["position"] != (
-                    plan.batch.next_position
-                )
+                or checkpoint["revision"] != (plan.expected_revision + 1)
+                or checkpoint["position"] != (plan.batch.next_position)
             ):
-
                 raise OperationalConflictError(
                     "Successful run has no matching current "
                     "checkpoint. Explicit reconciliation required."
@@ -106,11 +86,9 @@ def finalize_incremental_batch(
             required_checks=checks,
         )
 
-        checkpoint, checkpoint_changed = (
-            watermark.advance_completed_batch(
-                run_id,
-                plan,
-            )
+        checkpoint, checkpoint_changed = watermark.advance_completed_batch(
+            run_id,
+            plan,
         )
 
         result = {
