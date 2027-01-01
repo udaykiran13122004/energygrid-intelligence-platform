@@ -136,6 +136,69 @@ This validates the existing local integration
 environment. Automated PostgreSQL provisioning
 in GitHub Actions remains pending.
 
+## Automated testing and coverage
+
+Coverage.py 7.18.1 is pinned in requirements-dev.txt.
+The shared .coveragerc enables branch measurement and
+relative file paths across application modules under src/.
+
+The automated coverage gate independently evaluates
+statement, branch and combined coverage.
+
+| Metric | Unit minimum | Full minimum |
+| --- | ---: | ---: |
+| Statement | 55% | 64% |
+| Branch | 47% | 59% |
+| Combined | 53% | 63% |
+
+### Local validation evidence
+
+- Total automated tests: 658.
+- Unit execution: 593 passed, 65 expected integration skips.
+- Full PostgreSQL-enabled execution: 658 passed, zero skips.
+- Dedicated coverage gate regression tests: 16 passed.
+- Unit statement coverage: 55.58%.
+- Unit branch coverage: 47.97%.
+- Unit combined coverage: 53.42%.
+- Full statement coverage: 64.77%.
+- Full branch coverage: 59.74%.
+- Full combined coverage: 63.35%.
+
+### Continuous integration reports
+
+The Python Unit Tests job measures application coverage
+and generates text, XML, JSON and HTML reports.
+
+The official upload-artifact v7.0.2 action is pinned
+to commit cf430e030ddbb5b0abf93d22962f4752f3646cd9.
+Its Node.js 24 runtime was verified.
+
+Reports are retained for 14 days. Generated reports
+under test-results/ are excluded from Git tracking.
+
+Gitleaks scans generated reports before artifact upload.
+Uploads are blocked if the report security scan fails.
+The raw coverage database is not uploaded.
+
+Test failures and coverage regressions fail the CI job.
+Available reports may still be uploaded after failures
+when the security scan succeeds.
+
+### Coverage limitations
+
+Coverage measures application code under src/.
+Standalone scripts, notebooks and DAG definitions
+are outside this measurement scope.
+
+Separate subprocess execution is not automatically
+included in the coverage measurement.
+
+Initial thresholds are regression safeguards,
+not claims of complete application test coverage.
+
+GitHub-hosted execution and artifact download
+verification remain pending until the next branch push.
+
 ## Remaining implementation
 
 - Remote execution of all four CI jobs.
