@@ -292,7 +292,7 @@ jobs:
 
           count="$(awk '/^Ran [0-9]+ tests in / {print $2}' test-results/integration-tests.log | tail -n 1)"
 
-          test "$count" -ge 673
+          test "$count" -ge 689
 
           echo "PASS: $count tests completed without skips"
 
@@ -691,6 +691,181 @@ jobs:
             test-results/dbt/manifest.json
             test-results/dbt/manifest-summary.json
             test-results/dbt/manifest-validation.log
+          retention-days: 14
+          if-no-files-found: error
+          include-hidden-files: false
+
+  airflow-validation:
+    name: Airflow DAG Validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.0.0
+        with:
+          python-version: "3.14.4"
+          cache: pip
+          cache-dependency-path: |
+            infra/airflow/requirements.lock.txt
+            requirements-dev.txt
+
+      - name: Install security tooling
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip==26.3.1
+          python -m pip install pip-audit==2.10.1
+
+      - name: Create isolated Airflow environment
+        run: |
+          set -euo pipefail
+
+          AIRFLOW_ENV="$RUNNER_TEMP/energygrid-airflow"
+
+          python -m venv "$AIRFLOW_ENV"
+
+          "$AIRFLOW_ENV/bin/python" -m pip install \
+            --upgrade pip==26.3.1
+
+          "$AIRFLOW_ENV/bin/python" -m pip install \
+            -r infra/airflow/requirements.lock.txt
+
+          "$AIRFLOW_ENV/bin/python" -m pip check
+
+      - name: Verify locked Airflow dependencies
+        run: |
+          set -euo pipefail
+
+          "$RUNNER_TEMP/energygrid-airflow/bin/python" - <<'PY'
+          import re
+          from importlib.metadata import distributions
+          from pathlib import Path
+
+          def normalize(name):
+              return re.sub(r"[-_.]+", "-", name).lower()
+
+          expected = {}
+
+          for line in Path(
+              "infra/airflow/requirements.lock.txt"
+          ).read_text().splitlines():
+              line = line.strip()
+
+              if not line or line.startswith("#"):
+                  continue
+
+              name, version = line.split("==", 1)
+              expected[normalize(name)] = version
+
+          actual = {}
+
+          for dist in distributions():
+              name = normalize(dist.metadata["Name"])
+
+              if name in {"pip", "setuptools", "wheel"}:
+                  continue
+
+              if name in actual:
+                  raise RuntimeError(
+                      f"Duplicate distribution: {name}"
+                  )
+
+              actual[name] = dist.version
+
+          if expected != actual:
+              missing = sorted(expected.keys() - actual.keys())
+              extra = sorted(actual.keys() - expected.keys())
+              changed = sorted(
+                  name
+                  for name in expected.keys() & actual.keys()
+                  if expected[name] != actual[name]
+              )
+
+              raise RuntimeError(
+                  f"Dependency mismatch: missing={missing}, "
+                  f"extra={extra}, changed={changed}"
+              )
+
+          print(
+              f"PASS: All {len(expected)} "
+              "locked runtime dependencies verified"
+          )
+          PY
+
+      - name: Audit Airflow runtime dependencies
+        run: |
+          set -euo pipefail
+
+          AIRFLOW_SITE="$(
+            "$RUNNER_TEMP/energygrid-airflow/bin/python" \
+              -c 'import sysconfig; print(sysconfig.get_path("purelib"))'
+          )"
+
+          python -m pip_audit \
+            --path "$AIRFLOW_SITE" \
+            --strict \
+            --progress-spinner off \
+            --timeout 30 \
+            --desc off
+
+      - name: Validate Airflow DAG imports and contracts
+        run: |
+          set -euo pipefail
+
+          bash scripts/run_airflow_ci.sh \
+            "$RUNNER_TEMP/energygrid-airflow/bin/python" \
+            test-results/airflow
+
+      - name: Scan Airflow validation reports
+        id: airflow-report-security
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+
+          test -d test-results/airflow
+
+          TOOL_DIR="$(mktemp -d)"
+          trap 'rm -rf -- "$TOOL_DIR"' EXIT
+
+          ARCHIVE="$TOOL_DIR/gitleaks.tar.gz"
+
+          curl --fail --silent --show-error --location \
+            "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz" \
+            --output "$ARCHIVE"
+
+          printf '%s  %s\n' \
+            "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb" \
+            "$ARCHIVE" | sha256sum --check -
+
+          tar -xzf "$ARCHIVE" -C "$TOOL_DIR" gitleaks
+
+          chmod 755 "$TOOL_DIR/gitleaks"
+
+          "$TOOL_DIR/gitleaks" dir test-results/airflow \
+            --redact=100 \
+            --no-banner \
+            --no-color \
+            --ignore-gitleaks-allow \
+            --exit-code 10
+
+      - name: Publish Airflow validation reports
+        if: ${{ !cancelled() && steps.airflow-report-security.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: energygrid-airflow-validation
+          path: |
+            test-results/airflow/dag-inventory.json
+            test-results/airflow/dag-validation.log
           retention-days: 14
           if-no-files-found: error
           include-hidden-files: false

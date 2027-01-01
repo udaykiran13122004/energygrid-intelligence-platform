@@ -369,3 +369,53 @@ at audit time and does not guarantee absolute security.
 GitHub-hosted verification is pending.
 
 Local full Python regression: 673 tests passed without skips.
+
+## Airflow DAG validation in CI
+
+The seventh CI job validates Apache Airflow orchestration
+definitions in an isolated Python environment.
+
+### Runtime and dependency controls
+
+- Python 3.14.4.
+- Apache Airflow 3.4.1.
+- 139 pinned runtime dependencies.
+- Exact installed dependency inventory verification.
+- pip compatibility and vulnerability checks.
+- Packaging tools managed separately.
+
+### DAG validation contract
+
+- Six expected DAGs.
+- Twenty-two expected tasks.
+- Sixteen expected dependency edges.
+- Zero DAG import errors.
+- Exact DAG and task inventory validation.
+- Upstream and downstream dependency validation.
+- Circular dependency rejection.
+- Operator, retry and execution timeout validation.
+- Catchup and concurrency policy validation.
+
+### Regression evidence
+
+- Sixteen dedicated Airflow validator tests.
+- 689 Python tests passed with integration enabled.
+- Zero skipped integration tests.
+- Full coverage thresholds enforced.
+- Python quality and workflow syntax checks passed.
+
+### CI evidence and security
+
+The workflow generates a DAG inventory JSON report and
+a validation log. Reports undergo secret detection before
+publication as the energygrid-airflow-validation artifact.
+
+Artifact retention is 14 days.
+
+### Execution boundaries
+
+The validation imports DAG definitions and checks their
+orchestration contracts. It does not trigger DAG runs,
+execute pipeline tasks or deploy production infrastructure.
+
+The first remote Airflow CI run remains pending.
