@@ -285,3 +285,87 @@ job on GitHub-hosted infrastructure remains pending.
 - Branch protection review and milestone merge.
 
 No production deployment is claimed at this stage.
+
+## dbt project validation in CI
+
+The dbt validation job provides credential-isolated
+project parsing and dependency graph validation without
+requiring access to the Snowflake warehouse.
+
+### Runtime and dependency security
+
+- Dedicated Python 3.12.16 runtime.
+- dbt Core 1.12.8 and Snowflake adapter 1.12.6.
+- All 65 installed dependencies match the pinned lock.
+- Dependency auditing uses separate pip-audit tooling.
+- Local audit reported no known vulnerabilities.
+
+### Manifest validation
+
+The reusable scripts are:
+
+- scripts/run_dbt_ci.sh
+- scripts/check_dbt_manifest.py
+- tests/test_dbt_manifest.py
+
+The runner creates a temporary synthetic profile,
+clears inherited environment variables for dbt parsing,
+and validates committed project files.
+
+The manifest quality gate verifies project identity,
+resource count thresholds, dependency integrity,
+parent-child consistency and circular dependencies.
+
+Local validation inventory:
+
+| Resource | Count |
+|---|---:|
+| Models | 52 |
+| Views | 37 |
+| Tables | 11 |
+| Incremental models | 4 |
+| Sources | 12 |
+| Snapshots | 2 |
+| Analyses | 5 |
+| Generic tests | 473 |
+| Singular tests | 37 |
+| Total dbt test definitions | 510 |
+| Active graph resources | 581 |
+| Dependency edges | 716 |
+
+Two intentional SCD validation fixtures remain disabled
+during the default CI parse.
+
+Fifteen Python regression tests verify manifest
+validation and rejection of invalid configurations.
+
+### CI artifacts
+
+The dbt-validation job publishes the
+energygrid-dbt-validation artifact after successful
+validation and secret scanning.
+
+The artifact contains:
+
+- dbt-parse.log
+- manifest.json
+- manifest-summary.json
+- manifest-validation.log
+
+Artifact retention is 14 days.
+
+### Validation boundaries
+
+Parsing validates project structure and metadata.
+It does not execute models or data quality tests
+against Snowflake.
+
+Credential isolation is not operating-system
+network sandboxing.
+
+Dependency auditing reports known vulnerabilities
+at audit time and does not guarantee absolute security.
+
+GitHub-hosted verification is pending.
+
+Local full Python regression: 673 tests passed without skips.
