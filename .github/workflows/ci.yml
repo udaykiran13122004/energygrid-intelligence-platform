@@ -292,7 +292,7 @@ jobs:
 
           count="$(awk '/^Ran [0-9]+ tests in / {print $2}' test-results/integration-tests.log | tail -n 1)"
 
-          test "$count" -ge 689
+          test "$count" -ge 733
 
           echo "PASS: $count tests completed without skips"
 
@@ -869,3 +869,273 @@ jobs:
           retention-days: 14
           if-no-files-found: error
           include-hidden-files: false
+
+  release-validation:
+    name: Release and Deployment Validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    needs:
+      - python-unit-tests
+      - postgres-integration-tests
+      - python-quality
+      - secret-scan
+      - dependency-audit
+      - dbt-validation
+      - airflow-validation
+
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      ENERGYGRID_OPS_RUN_INTEGRATION: "0"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version-file: '.python-version'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Verify Python version
+        run: python --version
+
+      - name: Install verified pip version
+        run: python -m pip install --upgrade pip==26.3.1
+
+      - name: Install runtime and development dependencies
+        run: |
+          python -m pip install \
+            -r requirements.txt \
+            -r requirements-dev.txt
+
+      - name: Verify dependency consistency
+        run: python -m pip check
+
+      - name: Generate disposable database credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+
+          test "$RUNNER_ENVIRONMENT" = "github-hosted"
+          test ! -e .secrets
+
+          mkdir -m 700 .secrets
+
+          python - <<'PYCODE'
+          import secrets
+          from pathlib import Path
+
+          root = Path(".secrets")
+
+          for name in (
+              "energygrid-postgres-password",
+              "energygrid-ops-app-password",
+          ):
+              password = secrets.token_urlsafe(32)
+              print(f"::add-mask::{password}")
+              (root / name).write_text(
+                  password,
+                  encoding="utf-8",
+              )
+          PYCODE
+
+          echo "PASS: Disposable credentials generated"
+
+      - name: Start isolated PostgreSQL container
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if docker container inspect energygrid-ci-postgres \
+              >/dev/null 2>&1
+          then
+            echo "Unexpected existing CI container"
+            exit 1
+          fi
+
+          image="postgres@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325"
+
+          export POSTGRES_PASSWORD
+          POSTGRES_PASSWORD="$(cat .secrets/energygrid-postgres-password)"
+
+          docker run -d --rm \
+            --name energygrid-ci-postgres \
+            --env POSTGRES_PASSWORD \
+            --env POSTGRES_USER=energygrid_admin \
+            --env POSTGRES_DB=energygrid_ops \
+            --env TZ=UTC \
+            --tmpfs /var/lib/postgresql/data:rw,size=512m \
+            --publish 127.0.0.1:55480:5432 \
+            --memory 768m \
+            --cpus 1 \
+            "$image"
+
+          unset POSTGRES_PASSWORD
+
+      - name: Bootstrap PostgreSQL schemas and roles
+        run: bash scripts/bootstrap_ci_postgres.sh
+
+      - name: Install verified Gitleaks binary
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          archive="gitleaks_8.30.1_linux_x64.tar.gz"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v8.30.1"
+          digest="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+
+          install_dir="$(mktemp -d)"
+
+          curl --fail --silent --show-error --location \
+            "$base/$archive" \
+            --output "$install_dir/$archive"
+
+          cd "$install_dir"
+
+          printf '%s  %s\n' "$digest" "$archive" | sha256sum -c -
+
+          tar -xzf "$archive" gitleaks
+
+          chmod 755 gitleaks
+
+          echo "$install_dir" >> "$GITHUB_PATH"
+
+          ./gitleaks version
+
+
+      - name: Build reproducible release candidates
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+
+          mkdir -p test-results/release
+
+          commit="$(git rev-parse HEAD)"
+
+          for version in 0.15.0-rc.1 0.15.0-rc.2
+          do
+            bundle="test-results/release/$version"
+
+            bash scripts/build_release.sh "$version" "$bundle"
+
+            python -m scripts.verify_release generate "$bundle" --version "$version" --commit "$commit"
+
+            python -m scripts.verify_release verify "$bundle" --version "$version" --commit "$commit"
+          done
+
+          repeat="$(mktemp -d)"
+
+          bash scripts/build_release.sh 0.15.0-rc.1 "$repeat/rebuild"
+
+          cmp test-results/release/0.15.0-rc.1/energygrid-0.15.0-rc.1.tar.gz "$repeat/rebuild/energygrid-0.15.0-rc.1.tar.gz"
+
+          echo "PASS: Reproducible release archive"
+
+      - name: Rehearse deployment and rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+
+          root="$(mktemp -d "$RUNNER_TEMP/energygrid-deployment-XXXXXX")"
+          commit="$(git rev-parse HEAD)"
+
+          python -m scripts.deployment_preflight test-results/release/0.15.0-rc.1 --version 0.15.0-rc.1 --commit "$commit" --destination "$root" | tee test-results/release/preflight.log
+
+          python -m scripts.manage_deployment deploy --root "$root" --bundle test-results/release/0.15.0-rc.1 --version 0.15.0-rc.1 --commit "$commit" --approve | tee test-results/release/deploy-rc1.log
+
+          python -m scripts.manage_deployment deploy --root "$root" --bundle test-results/release/0.15.0-rc.2 --version 0.15.0-rc.2 --commit "$commit" --approve | tee test-results/release/deploy-rc2.log
+
+          python -m scripts.manage_deployment rollback --root "$root" --bundle test-results/release/0.15.0-rc.1 --version 0.15.0-rc.1 --commit "$commit" --approve | tee test-results/release/rollback.log
+
+          python - "$root" "$commit" <<'PYCODE'
+          import json
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          commit = sys.argv[2]
+
+          state = json.loads(
+              (root / "deployment-state.json").read_text()
+          )
+
+          for key, version in (
+              ("current", "0.15.0-rc.1"),
+              ("previous", "0.15.0-rc.2"),
+          ):
+              manifest = json.loads(
+                  Path(
+                      f"test-results/release/{version}/release-manifest.json"
+                  ).read_text()
+              )
+
+              expected = {
+                  "version": version,
+                  "commit": commit,
+                  "sha256": manifest["sha256"],
+              }
+
+              if state[key] != expected:
+                  raise RuntimeError(
+                      f"Unexpected deployment state: {key}"
+                  )
+
+          print("PASS: Final rollback state verified")
+          PYCODE
+
+          cp "$root/deployment-state.json" test-results/release/
+
+      - name: Scan release reports and artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          gitleaks dir test-results/release --redact=100 --no-banner --no-color --ignore-gitleaks-allow --exit-code 10 --timeout 300
+
+      - name: Publish verified release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: energygrid-verified-release
+          path: |
+            test-results/release/0.15.0-rc.1/
+            test-results/release/0.15.0-rc.2/
+            test-results/release/*.log
+            test-results/release/deployment-state.json
+          retention-days: 14
+          if-no-files-found: error
+          include-hidden-files: false
+
+      - name: Clean up temporary database environment
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test "$RUNNER_ENVIRONMENT" = "github-hosted"
+
+          if docker container inspect energygrid-ci-postgres \
+              >/dev/null 2>&1
+          then
+            docker stop energygrid-ci-postgres
+          fi
+
+          rm -f -- \
+            .secrets/energygrid-postgres-password \
+            .secrets/energygrid-ops-app-password
+
+          if [[ -d .secrets ]]; then
+            rmdir .secrets
+          fi
+
+          echo "PASS: Temporary CI environment cleaned up"

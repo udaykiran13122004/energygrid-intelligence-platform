@@ -419,3 +419,81 @@ orchestration contracts. It does not trigger DAG runs,
 execute pipeline tasks or deploy production infrastructure.
 
 The first remote Airflow CI run remains pending.
+
+## Phase 15.7 - Release and Deployment Automation
+
+### Implemented capabilities
+
+- Deterministic release archives generated from committed Git source.
+- Stable and release-candidate version validation.
+- SHA-256 artifact integrity verification.
+- Machine-readable release manifests and checksum inventories.
+- Safe archive inspection and extraction.
+- Deployment runtime and dependency validation.
+- Private deployment directory and storage validation.
+- Read-only PostgreSQL deployment preflight.
+- Explicit deployment approval.
+- Exclusive deployment locking.
+- Atomic deployment state replacement.
+- Staged runtime and secret detection checks.
+- Verified rollback to the recorded previous release.
+- Rejection of corrupted release artifacts.
+- Preservation of deployment state after failed operations.
+
+### Local validation evidence
+
+| Metric | Result |
+|---|---:|
+| Complete regression suite | 733 passed |
+| Failed tests | 0 |
+| Skipped tests | 0 |
+| Statement coverage | 64.77% |
+| Branch coverage | 59.74% |
+| Combined coverage | 63.35% |
+| Python files validated | 174 |
+| New lint findings | 0 |
+| Known dependency vulnerabilities | 0 |
+| Detected secrets in scanned paths | 0 |
+
+### Deployment rehearsal
+
+The isolated deployment rehearsal demonstrated:
+
+1. Rejection of deployment without explicit approval.
+2. Initial deployment of version 0.15.0-rc.1.
+3. Upgrade to version 0.15.0-rc.2.
+4. Rejection of a deliberately corrupted release.
+5. Preservation of deployment state after failure.
+6. Rejection of concurrent deployment operations.
+7. Rollback to version 0.15.0-rc.1.
+8. Preservation of the original PostgreSQL environment.
+
+### Continuous integration
+
+The Release and Deployment Validation job depends on
+all seven existing CI jobs.
+
+It provisions a disposable PostgreSQL environment,
+builds reproducible release candidates, verifies artifact
+integrity, rehearses deployment and rollback, scans
+release outputs, and uploads verified artifacts.
+
+The integration regression gate requires at least
+733 tests with no failures or skipped tests.
+
+Remote execution of the eighth CI job is pending.
+
+### Scope and limitations
+
+- Deployment is an isolated filesystem rehearsal,
+  not a production cloud deployment.
+- Both release candidates package the same source commit.
+- Checksums provide integrity verification, not digital
+  signatures or independent publisher authentication.
+- Deployment state replacement is atomic, but complete
+  crash recovery and power-loss durability are not claimed.
+- Database migrations and database rollback are not
+  performed by the deployment manager.
+- Coverage is measured for application code under src/.
+- The existing Ruff baseline retains 111 reviewed findings.
+- CI database cleanup assumes a fresh GitHub-hosted runner.
