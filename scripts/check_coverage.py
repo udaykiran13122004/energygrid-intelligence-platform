@@ -8,6 +8,7 @@ from pathlib import Path
 THRESHOLDS = {
     "unit": (55, 47, 53),
     "full": (64, 59, 63),
+    "dashboard": (80, 65, 77),
 }
 
 
