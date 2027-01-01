@@ -1,5 +1,22 @@
 # EnergyGrid Intelligence Platform
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+[![EnergyGrid CI](https://github.com/udaykiran13122004/energygrid-intelligence-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/udaykiran13122004/energygrid-intelligence-platform/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.14.4-3776AB?logo=python&logoColor=white)
+![Apache Spark](https://img.shields.io/badge/Apache%20Spark-PySpark-E25A1C?logo=apachespark&logoColor=white)
+![Databricks](https://img.shields.io/badge/Databricks-Lakehouse-FF3621?logo=databricks&logoColor=white)
+![Snowflake](https://img.shields.io/badge/Snowflake-Warehouse-29B5E8?logo=snowflake&logoColor=white)
+![dbt](https://img.shields.io/badge/dbt-Transformations-FF694B?logo=dbt&logoColor=white)
+![Apache Airflow](https://img.shields.io/badge/Apache%20Airflow-Orchestration-017CEE?logo=apacheairflow&logoColor=white)
+![Kafka](https://img.shields.io/badge/Apache%20Kafka-Events-231F20?logo=apachekafka&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-FF4B4B?logo=streamlit&logoColor=white)
+![Ollama](https://img.shields.io/badge/Ollama-AI%20Investigation-000000)
+![Milestones](https://img.shields.io/badge/Milestones-16%2F16-success)
+![Validated Tests](https://img.shields.io/badge/Validated%20Tests-817-success)
+
+
 **End-to-end Data Engineering, Energy Analytics,
 Operational Observability and AI-Assisted Investigation**
 
@@ -10,6 +27,26 @@ and weather datasets.
 It combines distributed data processing, analytical
 warehousing, incremental pipelines, operational monitoring,
 evidence-backed AI investigations and interactive dashboards.
+
+
+## Quick Navigation
+
+- [Dashboard Showcase](#dashboard-showcase)
+
+- [Engineering Highlights](#engineering-highlights)
+- [System Architecture](#system-architecture)
+- [Technology Stack](#technology-stack)
+- [Core Engineering Capabilities](#core-engineering-capabilities)
+- [Energy Analytics](#energy-analytics)
+- [Interactive Dashboard](#interactive-dashboard)
+- [CI/CD and DevSecOps](#cicd-and-devsecops)
+- [Repository Structure](#repository-structure)
+- [Getting Started](#getting-started)
+- [Documentation and Milestones](#documentation-and-milestones)
+- [Security and Implementation Boundaries](#security-and-implementation-boundaries)
+- [License](#license)
+- [Repository Governance](#repository-governance)
+- [Project Status](#project-status)
 
 ## Engineering Highlights
 
@@ -235,6 +272,46 @@ These are not production operational totals.
 Both environments use the same Snowflake analytical
 datasets and dedicated read-only database access.
 
+## Dashboard Showcase
+
+The following screenshots demonstrate the implemented EnergyGrid dashboard and its engineering capabilities.
+
+**[Explore all 26 screenshots and technical explanations](docs/dashboard_showcase.md)**
+
+### Executive Overview
+
+Operational visibility into pipeline execution and platform health.
+
+![Executive Overview](docs/images/dashboard/operational-overview.png)
+
+### Energy Demand Analytics
+
+Historical electricity demand analytics powered by Snowflake analytical datasets.
+
+![Energy Demand Analytics](docs/images/dashboard/energy-demand-performance.png)
+
+### Pipeline Execution Timeline
+
+Task-level execution visibility and operational auditability.
+
+![Pipeline Execution Timeline](docs/images/dashboard/pipeline-task-timeline.png)
+
+### Data Quality Intelligence
+
+Recorded validation results and data reliability metrics.
+
+![Data Quality Intelligence](docs/images/dashboard/data-quality-overview.png)
+
+### AI Investigation Timeline
+
+Demonstration-mode investigation showing evidence collection, root-cause analysis and recovery recommendations.
+
+![AI Investigation Timeline](docs/images/dashboard/ai-agent-execution-timeline.png)
+
+> **Environment note:** Operational screenshots show recorded local platform activity. Demonstration-mode screenshots contain test fixtures and investigation results, not production incident totals. The dashboard is read-only.
+
+[View the complete dashboard showcase](docs/dashboard_showcase.md)
+
 ## CI/CD and DevSecOps
 
 The Milestone 16 workflow defines nine validation jobs:
@@ -255,10 +332,43 @@ Deployment automation validates reproducible archives,
 checksums, preflight checks, controlled activation and
 rollback in an isolated filesystem environment.
 
-The Milestone 16 hosted workflow remains subject
-to final pull request validation.
+Milestone 16 passed all 18 pull request checks. Following the merge,
+all nine CI/CD jobs passed on the main branch in 2 minutes and 6 seconds.
+
+- [Final milestone pull request](https://github.com/udaykiran13122004/energygrid-intelligence-platform/pull/12)
+- [Successful main-branch validation](https://github.com/udaykiran13122004/energygrid-intelligence-platform/actions/runs/53151517529)
+
+
+### Hosted CI Validation Evidence
+
+Successful GitHub Actions execution across nine automated validation jobs.
+
+![GitHub Actions successful CI execution](docs/images/cicd/github-ci-success.png)
+
+[View the recorded main-branch CI run](https://github.com/udaykiran13122004/energygrid-intelligence-platform/actions/runs/53151517529)
+
+## Repository Structure
+
+| Directory | Responsibility |
+|---|---|
+| `src/` | Core ingestion, processing, operations, monitoring, AI and dashboard modules |
+| `notebooks/` | Databricks and distributed Spark workloads |
+| `dbt/` | Warehouse transformations, models, snapshots and tests |
+| `sql/` | Database schemas, migrations and analytical SQL |
+| `orchestration/` | Apache Airflow DAG definitions |
+| `infra/` | Runtime configuration and infrastructure setup |
+| `config/` | Platform configuration and security policies |
+| `scripts/` | Execution, reconciliation, validation and release automation |
+| `tests/` | Automated unit, integration and dashboard tests |
+| `docs/` | Architecture, milestone documentation and validation evidence |
+| `.github/workflows/` | Automated CI/CD and security validation |
+| `.streamlit/` | Local dashboard configuration |
 
 ## Getting Started
+
+- [Complete Setup Guide](docs/setup_guide.md)
+- [Operational Runbook](docs/operational_runbook.md)
+- [Troubleshooting Guide](docs/troubleshooting.md)
 
 Clone the repository:
 
@@ -342,15 +452,36 @@ prohibited under this exception.
 
 [Dashboard security policy](config/dashboard-security-exception.json).
 
+## License
+
+Original project software and documentation are available
+under the [MIT License](LICENSE).
+
+Third-party software, external datasets and services remain
+subject to their respective licenses and usage terms.
+
+## Repository Governance
+
+- [Security Policy](SECURITY.md)
+- [Contribution Guidelines](CONTRIBUTING.md)
+- [Changelog](CHANGELOG.md)
+
 ## Project Status
 
-Milestones 1 through 15 are complete.
+All 16 planned engineering milestones are complete and merged into main.
 
-Milestone 16 implementation, local demonstration
-and final local regression testing are complete.
+| Completion criterion | Status |
+|---|---|
+| Engineering implementation | Complete |
+| Local dashboard demonstration | Complete |
+| Full regression validation | 817 distinct tests passed |
+| Pull request validation | 18 checks passed |
+| Main-branch CI/CD validation | 9 jobs passed |
+| Portfolio documentation and visual showcase | Complete |
+| Official v1.0.0 release | [GitHub Releases](https://github.com/udaykiran13122004/energygrid-intelligence-platform/releases) |
 
-All 817 distinct automated tests passed.
-Hosted CI validation and portfolio release remain pending.
+The project is validated as a production-oriented engineering portfolio,
+not as a publicly deployed production service.
 
 EnergyGrid is an independent engineering portfolio
 project for analytical decision support. It is not
