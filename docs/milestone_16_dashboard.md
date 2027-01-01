@@ -213,7 +213,7 @@ All configured local quality gates passed.
 Both dashboard health endpoints responded successfully.
 PostgreSQL remained healthy.
 
-Hosted CI validation remains pending.
+Hosted CI validation completed successfully on main.
 
 ## Security Exception
 
@@ -258,11 +258,15 @@ See [versioned security policy](../config/dashboard-security-exception.json).
 - Live AI investigation: Validated.
 - Local dashboard demonstration: Complete.
 - Final local regression testing: Passed.
-- Hosted CI validation: Pending.
-- Portfolio release: Pending.
+- Hosted CI validation: Complete (9 jobs passed).
+- Portfolio documentation and visual showcase completed. Official release artifacts are distributed through GitHub Releases.
 
 ## Related Documentation
 
 - [Implemented Architecture](implemented_architecture.md)
 - [AI Investigation](milestone_14_investigation_design.md)
 - [CI/CD and DevSecOps](milestone_15_cicd_devsecops.md)
+
+## Visual Showcase
+
+Explore the [complete dashboard screenshot gallery](dashboard_showcase.md), covering all seven dashboard modules and hosted CI/CD validation evidence.
