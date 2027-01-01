@@ -199,6 +199,80 @@ not claims of complete application test coverage.
 GitHub-hosted execution and artifact download
 verification remain pending until the next branch push.
 
+## PostgreSQL integration testing in CI
+
+The PostgreSQL Integration Tests job provisions an isolated
+PostgreSQL 17 container on a GitHub-hosted runner.
+
+The PostgreSQL image is pinned by SHA-256 digest.
+Temporary credentials are randomly generated, masked in
+GitHub logs and stored in restricted password files.
+
+The container uses temporary memory-backed database storage
+and binds port 55480 to the runner loopback interface.
+
+The reusable scripts/bootstrap_ci_postgres.sh script
+initializes both required databases and applies the
+existing migrations in dependency order.
+
+### Bootstrap validation
+
+- Four registered schema migrations.
+- Three application schemas.
+- Twenty application tables.
+- Eleven application access validation checks.
+- Thirteen SQL lifecycle validation checks.
+- Zero remaining lifecycle validation fixture records.
+- Restricted application role and append-only audit permissions.
+
+A fresh isolated local database rehearsal passed all
+bootstrap, permission and lifecycle validation checks.
+
+### Integration regression validation
+
+The CI job enables PostgreSQL integration tests and
+targets energygrid_ops_test.
+
+The job requires at least 658 discovered tests and
+a successful unittest summary without skipped tests.
+
+Latest local regression evidence:
+
+- Tests passed: 658.
+- Statement coverage: 64.77%.
+- Branch coverage: 59.74%.
+- Combined coverage: 63.35%.
+- Known main-environment dependency vulnerabilities: zero.
+- New Python lint regressions: zero.
+
+Full coverage thresholds are independently enforced.
+
+### Integration report publication
+
+The integration artifact is named
+energygrid-integration-test-coverage.
+
+It contains test execution logs and text, XML, JSON
+and HTML coverage reports with a 14-day retention period.
+
+Generated reports are scanned for secrets before upload.
+The raw coverage database is excluded from publication.
+
+A cleanup step attempts to remove the temporary container
+and generated credential files even after job failures.
+
+### Safety and verification scope
+
+The bootstrap rejects ordinary local execution and
+self-hosted runner environments.
+
+No existing operational database or persistent local
+Docker volume is used by the GitHub-hosted job.
+
+Local database rehearsal, workflow syntax and regression
+validation have passed. Execution of the complete new
+job on GitHub-hosted infrastructure remains pending.
+
 ## Remaining implementation
 
 - Remote execution of all four CI jobs.
