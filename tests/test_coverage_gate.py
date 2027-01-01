@@ -63,6 +63,21 @@ class CoverageGateTests(unittest.TestCase):
     def test_unit_report_rejected_by_full_gate(self):
         self.assertFalse(self.evaluate(make_report(56, 48), "full"))
 
+    def test_valid_dashboard_report(self):
+        self.assertTrue(self.evaluate(make_report(85, 70), "dashboard"))
+
+    def test_dashboard_statement_regression(self):
+        self.assertFalse(self.evaluate(make_report(79, 90), "dashboard"))
+
+    def test_dashboard_branch_regression(self):
+        self.assertFalse(self.evaluate(make_report(90, 64), "dashboard"))
+
+    def test_dashboard_combined_regression(self):
+        self.assertFalse(self.evaluate(make_report(80, 65), "dashboard"))
+
+    def test_dashboard_exact_combined_threshold(self):
+        self.assertTrue(self.evaluate(make_report(80, 74), "dashboard"))
+
     def test_branch_coverage_required(self):
         report = make_report()
         report["meta"]["branch_coverage"] = False

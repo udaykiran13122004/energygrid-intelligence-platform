@@ -1,0 +1,23 @@
+{
+  "exception_id": "EG-SEC-001",
+  "package": "pillow",
+  "version": "13.0.0",
+  "vulnerability": "CVE-2026-137940",
+  "approved_on": "2027-01-01",
+  "expires_on": "2027-01-31",
+  "allowed_scopes": [
+    "local",
+    "ci"
+  ],
+  "public_deployment_allowed": false,
+  "status": "accepted_unresolved",
+  "reason": "No verified fixed release available; affected functionality is not directly used by the dashboard.",
+  "controls": [
+    "Localhost-only dashboard binding",
+    "No untrusted image or file uploads",
+    "No direct ImageMath operations",
+    "Dedicated read-only database credentials",
+    "Unfiltered dependency audit retained",
+    "Reassessment when a verified fix becomes available"
+  ]
+}

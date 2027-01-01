@@ -3,6 +3,8 @@ branch = True
 source =
     src
 relative_files = True
+omit =
+    src/dashboard/*
 
 [report]
 precision = 2

@@ -311,3 +311,8 @@ Spark processing and orchestration remain subsequent
 implementation stages.
 
 See [Databricks Lakehouse](databricks_lakehouse.md).
+
+## Final Implementation Reference
+
+See [Implemented System Architecture](implemented_architecture.md)
+for the Milestone 16 implementation and deployment boundaries.

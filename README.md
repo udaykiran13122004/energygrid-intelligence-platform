@@ -1,368 +1,357 @@
 # EnergyGrid Intelligence Platform
 
-An end-to-end data engineering and AI-assisted analytics
-platform for electricity demand, generation, forecast
-accuracy and anomaly investigation.
+**End-to-end Data Engineering, Energy Analytics,
+Operational Observability and AI-Assisted Investigation**
 
-## Project Objective
+EnergyGrid is a production-oriented data engineering
+portfolio platform built around real-world electricity
+and weather datasets.
 
-Build reliable historical and incremental data pipelines
-using real-world energy and weather datasets.
+It combines distributed data processing, analytical
+warehousing, incremental pipelines, operational monitoring,
+evidence-backed AI investigations and interactive dashboards.
 
-Provide validated analytical outputs and evidence-backed
-investigation reports for energy analysts.
+## Engineering Highlights
 
-## Planned Technology Stack
+| Engineering achievement | Validated result |
+|---|---:|
+| Original Spark source measurements | 9,215,866 |
+| Hourly analytical records | 1,067,976 |
+| Balancing authorities | 62 |
+| Reconciled warehouse source records | 10,285,330 |
+| Legacy analytical rows matched | 10,656,885 |
+| Legacy row-level mismatches | 0 |
+| Largest skewed partition row count reduction | 81.22% |
+| Spark benchmark executions | 30 |
+| Documented physical warehouse columns at M9 | 813 |
+| Incremental validation batch | 706 records |
+| Dashboard analytical and operational pages | 7 |
+| PostgreSQL application tables | 20 |
+| Configured CI/CD jobs | 9 |
+| Distinct automated tests passed | 817 |
+| Full regression failures | 0 |
+| Python files quality-validated | 198 |
 
-- Python and SQL
-- Apache Spark and PySpark
-- Databricks and Delta Lake
-- Azure Storage
-- Apache Kafka
-- Snowflake and dbt
-- PostgreSQL
-- Apache Airflow
-- Docker
-- GitHub Actions
-- Agentic AI
-- Interactive analytics dashboard
+These results originate from different milestone validation
+runs and must not be interpreted as additive record counts.
 
-## Project Status
+Performance measurements are workload-specific.
 
-- Milestone 1: Business requirements and architecture — Completed
-- Milestone 2: Source discovery and development foundation — Completed
-- Milestone 3: Historical API and batch ingestion — Completed
-- Milestone 4: Azure Blob Storage integration — Completed (local Azurite validation)
-- Milestone 5: Apache Kafka event transport and recovery — Completed
-- Milestone 6: Databricks and Delta Lake Bronze/Silver processing — Completed (Databricks Free Edition validation)
-- Milestone 7: Advanced Apache Spark Engineering — Completed
-- Milestone 8: Snowflake Analytical Warehouse — Completed
-- Milestone 9: dbt Transformation Platform — Completed
-- Milestone 10: Energy Demand and Anomaly Analytics — Validated
-- Milestone 11: Production-Oriented Orchestration — Validated
+## System Architecture
 
-## Documentation
+~~~mermaid
+flowchart TD
+    A[Energy and Weather Sources] --> B[Python Ingestion]
+    B --> C[Immutable Raw Storage]
+    C --> D[Azure SDK and Azurite]
+    C --> E[Apache Kafka]
+    E --> F[Reconciled File Transfer]
+    F --> G[Databricks and PySpark]
+    G --> H[Delta Bronze and Silver]
+    H --> I[Verified Parquet Export]
+    I --> J[Snowflake]
+    J --> K[dbt Transformations]
+    K --> L[Analytical Marts]
+    L --> M[Streamlit and Plotly]
 
-- [Project Charter](docs/project_charter.md)
-- [System Architecture](docs/architecture.md)
-- [Data Contracts](docs/data_contracts.md)
-- [Source Discovery](docs/source_discovery.md)
-- [Historical Ingestion](docs/historical_ingestion.md)
-- [Azure Blob Storage](docs/blob_storage.md)
-- [Kafka Event Transport](docs/kafka_streaming.md)
-- [Databricks Lakehouse](docs/databricks_lakehouse.md)
-- [Advanced Spark Engineering](docs/spark_milestone_7.md)
-- [Snowflake Analytical Warehouse](docs/snowflake_milestone_8.md)
-- [dbt Transformation Platform](docs/milestone_9_dbt_transformations.md)
-- [Energy Demand and Anomaly Analytics](docs/milestone_10_energy_demand_anomaly_analytics.md)
+    N[Apache Airflow] -.-> B
+    N -.-> K
+    N -.-> O[PostgreSQL Operations]
+    O --> P[Monitoring and Quality Rules]
+    J -.-> P
+    K -.-> P
+    P --> Q[Incidents and Alerts]
+    Q --> R[AI Investigation]
+    R <--> S[Ollama and Qwen]
+    R --> T[Evidence and Reports]
+    O --> M
+    Q --> M
+    T --> M
 
-- [Milestone 11 - Production-Oriented Orchestration](docs/milestone_11_production_orchestration.md)
+    U[GitHub Actions] --> V[Quality and Security Gates]
+    V --> W[Release and Rollback Validation]
+~~~
 
-## Development Scope
+The architecture combines independently validated
+execution paths rather than one continuously running
+production deployment.
 
-Portfolio project designed for reproducible validation
-and resource-conscious development.
+[Read the complete implemented architecture](docs/implemented_architecture.md).
 
-Cloud components are subject to account availability.
+## Technology Stack
 
-The platform provides analytical decision support,
-not operational control of electrical infrastructure.
+| Layer | Technologies |
+|---|---|
+| Programming | Python, SQL |
+| Source ingestion | EIA API, weather data, batch and incremental ingestion |
+| Object storage | Azure Blob Storage SDK, Azurite |
+| Event transport | Apache Kafka |
+| Distributed processing | Apache Spark, PySpark, Databricks |
+| Lakehouse | Delta Lake, Unity Catalog |
+| Data warehouse | Snowflake |
+| Transformation | dbt, SQL, dimensional modeling |
+| Orchestration | Apache Airflow |
+| Operational persistence | PostgreSQL, Psycopg |
+| AI investigation | Ollama, Qwen, bounded evidence tools |
+| Visualization | Streamlit, Plotly, Pandas |
+| Infrastructure | Docker, Linux, WSL |
+| DevSecOps | Git, GitHub Actions, Ruff, Gitleaks, pip-audit, Coverage.py |
 
-## Historical Ingestion Validation
+## Core Engineering Capabilities
 
-Validated historical coverage: July 2024.
+### Data Ingestion and Reliability
+
+- Historical and incremental API ingestion.
+- Deterministic pagination and source identities.
+- Immutable raw publication and checksum verification.
+- Revision-aware event publication.
+- Idempotent retries and independent reconciliation.
+- Controlled producer and consumer recovery validation.
+
+### Distributed Data Processing
+
+- Bronze and Silver Delta Lake processing.
+- Schema evolution and source lineage.
+- Distributed wide-to-long transformations.
+- Temporal joins and window-based analytics.
+- Deterministic salting and skew mitigation.
+- Join strategy and execution plan comparison.
+- Delta time travel and revision handling.
+
+### Warehouse and Data Modeling
+
+- Fact and dimension modeling.
+- Incremental dbt transformations.
+- SCD Type 2 snapshots.
+- Source-to-target reconciliation.
+- Data quality tests and dependency validation.
+- Analytical marts and documented business definitions.
+
+### Incremental Processing
+
+- Manifest-verified Parquet transfers.
+- Snowflake landing and audit layers.
+- Idempotent core-table merges.
+- Checkpoint and lifecycle persistence.
+- Validated replay without duplicate inserts or updates
+  for the tested 706-record batch.
+
+### Operational Observability
+
+- Transactional pipeline and task tracking.
+- Versioned monitoring rules.
+- Metric collection and evaluation.
+- Deduplicated incidents and alerts.
+- Incident lifecycle and audit history.
+- Controlled failure and recovery validation.
+
+### AI-Assisted Investigation
+
+The investigation system combines deterministic
+evidence collection with a local language model.
+
+It produces structured observations, hypotheses,
+missing-evidence statements and recommendations.
+
+A live demonstration using Qwen 2.5 3B completed
+successfully with seven evidence items, two tool calls
+and two model calls.
+
+Recommendations require human approval. The system
+does not autonomously execute recovery actions.
+
+Successful report generation does not establish
+that the proposed root cause is correct.
+
+## Energy Analytics
+
+The analytical layer supports:
+
+- Historical electricity demand.
+- Daily and monthly demand completeness.
+- Peak demand and ramp analysis.
+- Fuel generation composition.
+- Forecast accuracy and bias.
+- Grid balance analysis.
+- Weather association and retrospective modeling.
+- Multi-signal anomaly detection.
+
+### Selected Analytical Results
 
 | Metric | Validated result |
 |---|---:|
-| Balancing authorities | 2 |
-| Weather stations | 2 |
-| Regional energy observations | 5,952 |
-| Fuel generation observations | 11,154 |
-| Total energy observations | 17,106 |
-| Weather observations | 1,780 |
-| Total persisted records | 18,886 |
-| Matched energy-weather hourly keys | 1,488 |
-| Energy-weather hourly key coverage | 100% |
-| Fuel observations missing within observed groups | 6 |
-| Raw publications | 8 |
-| Successful audited executions | 8 |
-| Automated tests passed | 119 |
+| Fuel observation records | 5,228,322 |
+| Valid weather-demand pairs | 1,488 |
+| Anomalous authority-hours | 163,011 |
+| Multi-signal authority-hours | 9,410 |
+| Analytical anomaly events | 25,258 |
 
-Historical ingestion supports deterministic pagination,
-checksum validation, revision-aware raw publication,
-idempotent execution and persistent audit reports.
+Analytical anomaly events are not confirmed physical
+power outages.
 
-Missing source observations are preserved as data gaps.
+The retrospective weather model reduced ERCO holdout
+MAE by 44.4453%, but increased CISO holdout MAE by
+5.8207%. Observed weather was used in this evaluation.
 
-## Azure Blob Storage Validation
+## Interactive Dashboard
 
-| Metric | Validated result |
-|---|---:|
-| Historical records synchronized | 18,886 |
-| Raw publications mirrored | 8 |
-| Permanent blobs verified | 16 |
-| Storage bytes verified | 3,443,755 |
-| Duplicate blobs on rerun | 0 |
-| Total automated tests passed | 138 |
-| Partial publication recovery | Passed |
-| Content corruption detection | Passed |
+Seven pages provide read-only analytical and
+operational intelligence:
 
-Azure storage integration is validated using the
-Azure Blob Storage SDK with local Azurite emulation.
-No paid cloud resources are provisioned.
+1. Executive Overview.
+2. Pipeline Operations.
+3. Data Quality Intelligence.
+4. Incident Monitoring.
+5. AI Investigation Intelligence.
+6. Platform Health.
+7. Energy Analytics Intelligence.
 
-## Apache Kafka Validation
+### Example: CISO Electricity Demand
 
-| Metric | Validated result |
-|---|---:|
-| Kafka topics | 3 |
-| Kafka partitions | 9 |
-| Historical events | 18,886 |
-| Incremental events | 1,200 |
-| Total reconciled Kafka events | 20,086 |
-| Missing Kafka events | 0 |
-| Duplicate Kafka events | 0 |
-| Event content mismatches | 0 |
-| Pending publications | 0 |
-| Verified raw publications | 10 |
-| Verified Azure Blob files using Azurite | 20 |
-| Automated regression tests passed | 183 |
-| Producer failure recovery | Passed |
-| Consumer failure recovery | Passed |
-
-Kafka integration supports deterministic event identities,
-revision-aware publication, persistent delivery tracking,
-idempotent retries and independent reconciliation.
-
-Incremental energy data was retrieved through real EIA
-API polling. Historical replay and controlled recovery
-simulations are documented separately.
-
-
-## Databricks Lakehouse Validation
-
-| Metric | Validated result |
-|---|---:|
-| Databricks notebooks | 6 |
-| Notebook cells | 76 |
-| Unique Bronze events | 20,086 |
-| Unique Silver source events | 20,086 |
-| Derived hourly weather records | 1,488 |
-| Total Silver stored rows | 21,574 |
-| Managed Silver Delta tables | 4 |
-| Current observation views | 3 |
-| Duplicate incremental events skipped | 1,200 |
-| Missing or unexpected source events | 0 |
-| Content checksum mismatches | 0 |
-| Preserved lineage columns | 16 |
-| Historical energy-weather hourly coverage | 100% |
-| Automated regression tests passed | 201 |
-| Revision handling validation | Passed |
-| Delta time travel validation | Passed |
-| Persistent reconciliation evidence | Verified |
-
-The lakehouse is validated using Databricks Free Edition,
-serverless Spark, Unity Catalog and Delta Lake.
-
-Local Kafka events are transferred through a reconciled
-file-based inventory export. Direct Kafka-to-Databricks
-streaming remains planned.
-
-Incremental energy data is available, while incremental
-weather ingestion remains pending.
-
-See the [Databricks Lakehouse documentation](docs/databricks_lakehouse.md) for implementation details,
-reproducibility and validation limitations.
-
-## Advanced Apache Spark Engineering
-
-The EnergyGrid Intelligence Platform processes real-world
-EIA-930 electricity data using distributed Spark transformations
-and Delta Lake on Databricks.
-
-### Verified engineering results
+Historical period: 2024-01-01 through 2026-01-01.
 
 | Metric | Result |
 |---|---:|
-| Original source measurements | 9,215,866 |
-| Hourly analytical records | 1,067,976 |
-| Balancing authorities | 62 |
-| Analytical table columns | 55 |
-| Silver observation content mismatches | 0 |
-| Largest skewed partition row count reduction | 81.22% |
-| Performance benchmark executions | 30 |
-| Benchmark result mismatches | 0 |
-| Passing local regression tests | 227 |
+| Recorded daily observations | 732 |
+| Complete demand days | 723 |
+| Incomplete demand days | 9 |
+| Recorded-day completeness | 98.77% |
+| Complete-day energy | 443,744.21 GWh |
+| Observed peak demand | 47,571 MW |
+| Recorded-hour coverage | 99.32% |
 
-Implemented capabilities include schema evolution, distributed
-wide-to-long transformations, advanced temporal analytics,
-deterministic salting, join strategy comparison, execution
-plan inspection, and reproducible performance benchmarking.
+### Local Dashboard Modes
 
-Performance results are workload-specific and are supported
-by checksum-verified audit evidence.
+| Mode | PostgreSQL database | URL |
+|---|---|---|
+| Operational | energygrid_ops | http://localhost:8501 |
+| Demonstration | energygrid_ops_test | http://localhost:8502 |
 
-[Read the complete Spark engineering documentation](docs/spark_milestone_7.md).
+The demonstration environment contains historical
+validation fixtures and live investigation results.
 
-## Milestone 9 - dbt Transformation Platform
+These are not production operational totals.
 
-- 25 dbt transformation models
-- 159 configured data quality tests
-- 4 incremental history tables
-- 2 SCD Type 2 snapshots
-- 5 analytical marts
-- 5 business analyses
-- 10,285,330 reconciled source records
-- 153 centralized glossary definitions
-- 100% documentation coverage across 813 physical columns
-- Validated DAG with 37 non-test resources and 56 edges
+Both environments use the same Snowflake analytical
+datasets and dedicated read-only database access.
 
-See the [Milestone 9 operational guide](docs/milestone_9_dbt_transformations.md)
-for architecture, execution and operational limitations.
+## CI/CD and DevSecOps
 
-### Milestone 9 Validation Results
+The Milestone 16 workflow defines nine validation jobs:
 
-| Engineering metric | Result |
-| --- | ---: |
-| Reconciled source records | 10,285,330 |
-| Reconciled source files | 25 |
-| dbt transformation models | 25 |
-| Incremental history tables | 4 |
-| SCD Type 2 snapshots | 2 |
-| Analytical marts | 5 |
-| Business analyses | 5 |
-| Passing dbt data tests | 159 |
-| Passing Python regression tests | 227 |
-| Total passing regression tests | 386 |
-| Successful build and test operations | 413 |
-| Legacy relations validated | 13 |
-| Exact legacy analytical rows matched | 10,656,885 |
-| Legacy schema differences | 0 |
-| Legacy row-level mismatches | 0 |
-| Documented physical columns | 813 |
-| Centralized glossary definitions | 153 |
-| Circular DAG dependencies | 0 |
+- Python unit testing.
+- PostgreSQL integration testing.
+- Python code quality.
+- Secret detection.
+- Python dependency security.
+- dbt project validation.
+- Airflow DAG validation.
+- Dashboard validation.
+- Release and deployment validation.
 
-The dbt migration achieved exact full-row data parity
-with the original Snowflake dimensions, facts and
-analytical marts for the validated transfer.
+Release validation depends on the preceding gates.
 
-Detailed documentation:
-[Milestone 9 - dbt Transformations](docs/milestone_9_dbt_transformations.md)
+Deployment automation validates reproducible archives,
+checksums, preflight checks, controlled activation and
+rollback in an isolated filesystem environment.
 
-## Milestone 10 - Energy Demand and Anomaly Analytics
+The Milestone 16 hosted workflow remains subject
+to final pull request validation.
 
-An integrated analytical layer for electricity demand,
-forecast accuracy, grid balance, fuel generation,
-weather relationships and multi-signal anomaly detection.
+## Getting Started
 
-### Engineering Capabilities
+Clone the repository:
 
-- Advanced temporal SQL analytics.
-- Historical baseline construction with temporal safeguards.
-- Daily and monthly demand intelligence.
-- Peak demand and ramp classification.
-- Forecast error and bias evaluation.
-- Fuel generation classification and reconciliation.
-- Weather association and chronological holdout evaluation.
-- Unified multi-signal anomaly detection.
-- Duration-based anomaly event grouping.
-- Analytical rule versioning and source lineage.
-- Automated reconciliation and historical regression testing.
-- Tagged Snowflake performance benchmarks.
+~~~bash
+git clone https://github.com/udaykiran13122004/energygrid-intelligence-platform.git
+cd energygrid-intelligence-platform
+~~~
 
-### Verified Engineering Results
+The platform uses separate Python environments for
+core processing, dbt, Airflow and the dashboard.
 
-| Metric | Validated result |
-|---|---:|
-| Hourly balancing-authority observations | 1,067,976 |
-| Balancing authorities | 62 |
-| Fuel observation records | 5,228,322 |
-| Valid weather-demand pairs | 1,488 |
-| Detected anomalous authority-hours | 163,011 |
-| Multi-signal authority-hours | 9,410 |
-| Analytically detected anomaly events | 25,258 |
-| New analytical models | 19 |
-| Total dbt models | 44 |
-| Total analytical marts | 16 |
-| New dbt data tests | 282 |
-| Passing dbt data tests | 441 |
-| Passing Python regression tests | 227 |
-| Combined passing regression tests | 668 |
-| Successful dbt build operations | 487 |
-| Full dbt build duration | 180.375 seconds |
-| Successful analytical benchmark executions | 14/14 |
-| Archived Snowflake analytical SQL files | 12 |
-| Archived analytical SQL lines | 14,312 |
+Provision the required databases, cloud accounts,
+runtime dependencies and credentials using the
+milestone-specific documentation.
 
-### Selected Analytical Findings
+Do not commit credentials, private keys or local
+environment files.
 
-- The weather-enhanced model reduced ERCO holdout MAE
-  by 44.4453%, but increased CISO holdout MAE by 5.8207%.
-- Three analytical workloads achieved average total
-  response times below 500 milliseconds.
-- The fuel classification layer reconciled 19 measurement
-  codes into seven generation categories.
+After completing dashboard runtime and credential setup,
+launch the operational dashboard:
 
-The weather evaluation is retrospective and uses observed
-weather. Detected anomaly events are analytical signals,
-not confirmed physical outages.
+~~~bash
+bash infra/dashboard/dashboard.sh operational
+~~~
 
-Performance benchmarks were executed using an X-Small
-Snowflake warehouse with persisted query result caching
-disabled. Results are workload-specific.
+Launch the demonstration dashboard separately:
 
-### Technical Documentation
+~~~bash
+bash infra/dashboard/dashboard.sh demo
+~~~
 
-[Milestone 10 - Energy Demand and Anomaly Analytics](docs/milestone_10_energy_demand_anomaly_analytics.md)
+The dashboard requires configured PostgreSQL and
+Snowflake access. Cloning the repository alone does
+not provision these services.
 
-[Archived Snowflake Analytical SQL](sql/snowflake/milestone_10)
-## Milestone 11 - Production-Oriented Orchestration
+## Documentation and Milestones
 
-Implemented a locally validated orchestration and operational
-tracking foundation using Apache Airflow, PostgreSQL,
-Snowflake, dbt and Azurite.
+| Milestone | Technical documentation |
+|---|---|
+| 01 - Requirements | [Project Charter](docs/project_charter.md) |
+| 02 - Source Discovery | [Source Discovery](docs/source_discovery.md) |
+| 03 - Historical Ingestion | [Historical Ingestion](docs/historical_ingestion.md) |
+| 04 - Object Storage | [Azure Blob Storage](docs/blob_storage.md) |
+| 05 - Event Transport | [Kafka Streaming](docs/kafka_streaming.md) |
+| 06 - Lakehouse | [Databricks Lakehouse](docs/databricks_lakehouse.md) |
+| 07 - Distributed Processing | [Advanced Spark](docs/spark_milestone_7.md) |
+| 08 - Data Warehouse | [Snowflake](docs/snowflake_milestone_8.md) |
+| 09 - Transformations | [dbt](docs/milestone_9_dbt_transformations.md) |
+| 10 - Energy Analytics | [Energy and Anomaly Analytics](docs/milestone_10_energy_demand_anomaly_analytics.md) |
+| 11 - Orchestration | [Airflow and Operations](docs/milestone_11_production_orchestration.md) |
+| 12 - Incremental Integration | [Incremental Pipelines](docs/milestone_12_incremental_integration.md) |
+| 13 - Observability | [Monitoring and Incidents](docs/milestone_13_data_quality_observability.md) |
+| 14 - AI Investigation | [Investigation Design](docs/milestone_14_investigation_design.md) |
+| 15 - CI/CD | [DevSecOps](docs/milestone_15_cicd_devsecops.md) |
+| 16 - Visualization | [Dashboard and Showcase](docs/milestone_16_dashboard.md) |
 
-### Engineering Capabilities
+Additional references:
 
-- Dedicated Airflow metadata and operational databases.
-- Transactional pipeline and task lifecycle management.
-- Idempotent operational run registration.
-- Sequential task attempt and retry protection.
-- Operational audit events and quality gate enforcement.
-- Run-isolated historical ingestion and storage.
-- SHA-256 artifact integrity verification.
-- Audited Snowflake and dbt transformation execution.
-- Controlled interruption and failure reconciliation.
-- UTC execution windows and bounded historical backfill.
-- Scheduled operational health checks.
+- [Implemented Architecture](docs/implemented_architecture.md)
+- [Data Contracts](docs/data_contracts.md)
+- [Historical Validation Summary](docs/historical_validation_summary.md)
 
-### Verified Engineering Results
+## Security and Implementation Boundaries
 
-| Validation | Result |
-|---|---:|
-| Python regression tests | 330/330 passed |
-| dbt build operations | 487/487 passed |
-| dbt data quality tests | 441/441 passed |
-| Regular Airflow DAG runs | 6/6 successful |
-| Regular Airflow tasks | 25/25 successful |
-| Historical source records | 1,216 |
-| Existing Snowflake transfer records | 10,285,330 |
-| Registered historical artifacts | 40 |
-| Registered dbt artifacts | 4 |
-| Controlled recovery drills | 1 verified |
-| Airflow DAG import errors | 0 |
+- Azure Blob integration was validated using local Azurite.
+- Kafka-to-Databricks transfer uses reconciled files,
+  not direct continuous streaming.
+- Databricks processing uses Free Edition.
+- Snowflake analytical processing uses managed cloud services.
+- Airflow and PostgreSQL are locally validated.
+- AI investigation is advisory and human-governed.
+- Public production deployment is not claimed.
+- Deployment rollback is validated in an isolated rehearsal.
+- Dashboard dependency exception EG-SEC-001 remains unresolved.
 
-Historical pilot ingestion uses isolated local Azurite storage.
-The dbt workflow transforms a previously reconciled Snowflake
-transfer.
+The exception applies only to Pillow 13.0.0 and
+CVE-2026-137940 in local development and CI.
 
-The daily health-check schedule remains paused. The intentional
-recovery drill preserves its failed execution history.
-Native Airflow backfill, distributed worker recovery and
-end-to-end promotion of new historical data into Snowflake
-remain subsequent integration work.
+It expires on 2027-01-31 UTC. Public deployment is
+prohibited under this exception.
 
-### Technical Documentation
+[Dashboard security policy](config/dashboard-security-exception.json).
 
-[Milestone 11 - Production-Oriented Orchestration](docs/milestone_11_production_orchestration.md)
+## Project Status
+
+Milestones 1 through 15 are complete.
+
+Milestone 16 implementation, local demonstration
+and final local regression testing are complete.
+
+All 817 distinct automated tests passed.
+Hosted CI validation and portfolio release remain pending.
+
+EnergyGrid is an independent engineering portfolio
+project for analytical decision support. It is not
+an electrical infrastructure control system.

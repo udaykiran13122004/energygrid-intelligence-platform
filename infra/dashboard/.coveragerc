@@ -1,0 +1,22 @@
+[run]
+branch = True
+source =
+    src/dashboard
+relative_files = True
+
+[report]
+precision = 2
+show_missing = True
+skip_covered = False
+skip_empty = False
+
+[html]
+directory = htmlcov
+title = EnergyGrid Intelligence Platform Coverage
+
+[xml]
+output = coverage.xml
+
+[json]
+output = coverage.json
+pretty_print = True

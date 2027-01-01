@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - 'cicd/**'
+      - 'dashboard/**'
   pull_request:
     branches:
       - main
@@ -870,6 +871,130 @@ jobs:
           if-no-files-found: error
           include-hidden-files: false
 
+
+  dashboard-validation:
+    name: Dashboard Validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version-file: '.python-version'
+          cache: pip
+          cache-dependency-path: |
+            infra/dashboard/requirements.lock.txt
+            requirements-dev.txt
+
+      - name: Install isolated dashboard environment
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python -m venv "$RUNNER_TEMP/dashboard-venv"
+
+          PYTHON="$RUNNER_TEMP/dashboard-venv/bin/python"
+
+          "$PYTHON" -m pip install --upgrade pip==26.3.1
+
+          "$PYTHON" -m pip install             -r infra/dashboard/requirements.lock.txt
+
+          "$PYTHON" -m pip check
+
+          "$PYTHON" -m pip freeze > "$RUNNER_TEMP/dashboard-installed.txt"
+
+          "$PYTHON" - <<'PYLOCK'
+          import os
+          import re
+          from pathlib import Path
+
+          def inventory(path):
+              result = {}
+
+              for line in path.read_text().splitlines():
+                  if not line.strip():
+                      continue
+
+                  name, version = line.split("==", 1)
+                  name = re.sub(r"[-_.]+", "-", name).lower()
+
+                  if name in result:
+                      raise RuntimeError("Duplicate locked package")
+
+                  result[name] = version
+
+              return result
+
+          expected = inventory(
+              Path("infra/dashboard/requirements.lock.txt")
+          )
+
+          actual = inventory(
+              Path(os.environ["RUNNER_TEMP"])
+              / "dashboard-installed.txt"
+          )
+
+          if actual != expected:
+              raise RuntimeError("Dashboard runtime lock mismatch")
+
+          print("PASS: Exact dashboard runtime lock verified")
+          print("Locked distributions:", len(expected))
+          PYLOCK
+
+          "$PYTHON" -m pip install             coverage==7.18.1             pip-audit==2.10.1             -c infra/dashboard/requirements.lock.txt
+
+          "$PYTHON" -m pip check
+
+      - name: Execute dashboard validation
+        shell: bash
+        run: |
+          bash scripts/run_dashboard_ci.sh             "$RUNNER_TEMP/dashboard-venv/bin/python"
+
+      - name: Scan dashboard validation reports
+        id: dashboard-report-security
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          archive="$RUNNER_TEMP/gitleaks-dashboard.tar.gz"
+
+          curl --fail --silent --show-error --location             https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz             --output "$archive"
+
+          printf '%s  %s\n'             '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'             "$archive" | sha256sum --check
+
+          mkdir -p "$RUNNER_TEMP/dashboard-security"
+
+          tar -xzf "$archive"             -C "$RUNNER_TEMP/dashboard-security" gitleaks
+
+          chmod 755 "$RUNNER_TEMP/dashboard-security/gitleaks"
+
+          "$RUNNER_TEMP/dashboard-security/gitleaks" dir             --redact=100             --no-banner             --no-color             --ignore-gitleaks-allow             --exit-code 10             --timeout 300             test-results/dashboard
+
+      - name: Publish verified dashboard reports
+        if: ${{ !cancelled() && steps.dashboard-report-security.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: energygrid-dashboard-validation
+          path: |
+            test-results/dashboard/dashboard-tests.log
+            test-results/dashboard/coverage.txt
+            test-results/dashboard/coverage.json
+            test-results/dashboard/coverage.xml
+            test-results/dashboard/htmlcov/
+            test-results/dashboard/security-audit.json
+            test-results/dashboard/inventory-validation.txt
+            test-results/dashboard/security-policy.txt
+          retention-days: 14
+          if-no-files-found: error
+          include-hidden-files: false
+
   release-validation:
     name: Release and Deployment Validation
     runs-on: ubuntu-24.04
@@ -883,6 +1008,7 @@ jobs:
       - dependency-audit
       - dbt-validation
       - airflow-validation
+      - dashboard-validation
 
     env:
       PYTHONUNBUFFERED: "1"
