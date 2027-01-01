@@ -6,9 +6,9 @@ from psycopg.types.json import Jsonb
 
 from src.investigation.contracts import (
     canonical_json,
+    require_text,
     sha256_json,
     validate_report,
-    require_text,
 )
 from src.operations.db import OpsDatabase
 
@@ -88,9 +88,7 @@ class InvestigationRepository:
             ).fetchone()
 
             if relationship is None:
-                raise ValueError(
-                    "Trigger evaluation does not belong to the incident."
-                )
+                raise ValueError("Trigger evaluation does not belong to the incident.")
 
             row = conn.execute(
                 """
@@ -167,8 +165,10 @@ class InvestigationRepository:
                 max_model_calls,
             )
 
-            if any(existing[key] != value
-                   for key, value in zip(immutable, requested)):
+            if any(
+                existing[key] != value
+                for key, value in zip(immutable, requested, strict=True)
+            ):
                 raise InvestigationConflictError(
                     "Request key already exists with different configuration."
                 )

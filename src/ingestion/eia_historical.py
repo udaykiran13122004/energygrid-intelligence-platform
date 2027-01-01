@@ -1,92 +1,51 @@
 import argparse
-
-from datetime import datetime, timezone
-
-from src.settings import (
-    load_config,
-    read_eia_api_key,
-    get_eia_historical_bounds
-)
-
-from src.ingestion.eia_client import build_query
+from datetime import UTC, datetime
 
 from src.ingestion.audit import run_audited
-
-from src.ingestion.eia_pagination import fetch_all_pages
-
+from src.ingestion.eia_client import build_query
 from src.ingestion.eia_coverage import assess_coverage
-
-from src.ingestion.raw_storage import (
-    canonical_json,
-    publish_raw
-)
+from src.ingestion.eia_pagination import fetch_all_pages
+from src.ingestion.raw_storage import canonical_json, publish_raw
+from src.settings import get_eia_historical_bounds, load_config, read_eia_api_key
 
 
-def ingest_dataset(
-    dataset,
-    *,
-    config=None,
-    page_length=None
-):
+def ingest_dataset(dataset, *, config=None, page_length=None):
 
     if config is None:
-
         config = load_config()
 
     start, end = get_eia_historical_bounds(config)
 
     endpoint, parameters = build_query(
-        dataset,
-        start,
-        end,
-        config=config,
-        length=page_length
+        dataset, start, end, config=config, length=page_length
     )
 
     api_key = read_eia_api_key(config)
 
     scope_parameters = {
-        name: (
-            sorted(value)
-            if isinstance(value, list)
-            else value
-        )
+        name: (sorted(value) if isinstance(value, list) else value)
         for name, value in parameters.items()
         if name not in {"offset", "length"}
     }
 
-    scope = {
-        "source_endpoint": endpoint,
-        "parameters": scope_parameters
-    }
+    scope = {"source_endpoint": endpoint, "parameters": scope_parameters}
 
     result = fetch_all_pages(
-        dataset,
-        start,
-        end,
-        config=config,
-        page_length=page_length
+        dataset, start, end, config=config, page_length=page_length
     )
 
-    retrieved_at = datetime.now(
-        timezone.utc
-    ).isoformat()
+    retrieved_at = datetime.now(UTC).isoformat()
 
-    coverage = assess_coverage(
-        result,
-        config
-    )
+    coverage = assess_coverage(result, config)
 
-    content = canonical_json(
-        result["records"]
-    )
+    content = canonical_json(result["records"])
 
     evidence = {
         "retrieved_at_utc": retrieved_at,
         "source_total": result["total"],
         "page_count": result["page_count"],
         "pages": result["pages"],
-        "coverage": coverage
+        "coverage": coverage,
     }
 
     publication = publish_raw(
@@ -96,7 +55,7 @@ def ingest_dataset(
         result["record_count"],
         config=config,
         evidence=evidence,
-        forbidden_values=(api_key,)
+        forbidden_values=(api_key,),
     )
 
     return {
@@ -108,33 +67,19 @@ def ingest_dataset(
         "coverage": coverage,
         "publication_status": publication["status"],
         "publication_path": str(publication["path"]),
-        "content_sha256": publication["manifest"][
-            "content_sha256"
-        ]
+        "content_sha256": publication["manifest"]["content_sha256"],
     }
 
 
 def main():
 
-    parser = argparse.ArgumentParser(
-        description="Historical EIA data ingestion"
-    )
+    parser = argparse.ArgumentParser(description="Historical EIA data ingestion")
 
     parser.add_argument(
-        "--dataset",
-        choices=[
-            "region_data",
-            "fuel_data",
-            "all"
-        ],
-        default="all"
+        "--dataset", choices=["region_data", "fuel_data", "all"], default="all"
     )
 
-    parser.add_argument(
-        "--page-length",
-        type=int,
-        default=None
-    )
+    parser.add_argument("--page-length", type=int, default=None)
 
     arguments = parser.parse_args()
 
@@ -147,21 +92,18 @@ def main():
     total_records = 0
 
     for dataset in datasets:
-
         config = load_config()
 
         result, audit_path = run_audited(
             f"eia_{dataset}",
             {
                 "historical_window": config["historical_window"],
-                "requested_page_length": arguments.page_length
+                "requested_page_length": arguments.page_length,
             },
-            lambda: ingest_dataset(
-                dataset,
-                config=config,
-                page_length=arguments.page_length
+            lambda dataset=dataset, config=config: ingest_dataset(
+                dataset, config=config, page_length=arguments.page_length
             ),
-            config=config
+            config=config,
         )
 
         print("Ingestion audit report:", audit_path)

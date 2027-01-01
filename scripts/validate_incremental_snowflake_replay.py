@@ -1,29 +1,77 @@
 """Verify incremental Snowflake replay and correction behaviour."""
 
 import argparse
-import json
+import re
 import subprocess
 import tempfile
-
 from pathlib import Path
 from uuid import UUID
 
-from upload_incremental_snowflake import (
-    require,
-    validate_exports,
-)
-
 from merge_incremental_snowflake import (
-    CORE_SCHEMA,
     AUDIT_SCHEMA,
+    CORE_SCHEMA,
     generate_sql,
 )
-
 from reconcile_incremental_snowflake import sql_literal
+from upload_incremental_snowflake import (
+    EXPECTED_DATASETS,
+    require,
+    validate_exports,
+    validate_manifest_inventory_consistency,
+    validate_transfer_manifest_hash,
+)
+
+
+def validate_comparison_tables(actual, expected):
+    datasets = {dataset.upper() for dataset in EXPECTED_DATASETS}
+
+    require(
+        isinstance(actual, str) and isinstance(expected, str),
+        "Invalid comparison expression",
+    )
+
+    for dataset in datasets:
+        target = f"{CORE_SCHEMA}.{dataset}"
+        baseline = f"{CORE_SCHEMA}.M12_BASELINE_{dataset}"
+        fixture = f"{CORE_SCHEMA}.M12_FIXTURE_{dataset}"
+
+        if (actual, expected) in (
+            (target, baseline),
+            (fixture, baseline),
+        ):
+            return
+
+        if actual != target:
+            continue
+
+        landing = f"ENERGYGRID.M12_LANDING.{dataset}"
+
+        pattern = (
+            r"\s*\(\s*SELECT \*\s+FROM "
+            + re.escape(landing)
+            + r"\s+WHERE SOURCE_RUN_ID = "
+            + r"'([0-9a-f-]{36})'\s*\)\s*"
+        )
+
+        match = re.fullmatch(pattern, expected)
+
+        if match:
+            run_id = match.group(1)
+            try:
+                canonical = str(UUID(run_id))
+            except ValueError:
+                continue
+
+            if canonical == run_id:
+                return
+
+    raise RuntimeError("Unsupported replay comparison expression")
 
 
 def compare_tables(actual, expected):
+    validate_comparison_tables(actual, expected)
 
+    # Security: Allowlisted replay table comparison expressions.
     return f"""
 SELECT COUNT(*) INTO :n
 FROM (
@@ -61,10 +109,26 @@ CROSS JOIN (
 IF (n <> 0) THEN
     RAISE replay_failed;
 END IF;
-"""
+"""  # noqa: S608
 
 
 def validation_block(statements, message):
+    require(
+        message
+        in (
+            "INITIAL CORE AND AUDIT VALIDATION PASSED",
+            "FULL RECORD REPLAY VALIDATION PASSED",
+            "INSERT UPDATE AND ISOLATION VALIDATION PASSED",
+        ),
+        "Unsupported replay validation message",
+    )
+
+    require(
+        isinstance(statements, str)
+        and bool(statements.strip())
+        and "$$" not in statements,
+        "Invalid replay validation block",
+    )
 
     return f"""
 EXECUTE IMMEDIATE $$
@@ -89,6 +153,9 @@ $$;
 
 
 def build_replay_sql(run_id, manifest_hash, manifest, validated):
+    validate_transfer_manifest_hash(manifest_hash)
+
+    validate_manifest_inventory_consistency(run_id, manifest, validated)
 
     setup = []
     initial_checks = []
@@ -98,7 +165,6 @@ def build_replay_sql(run_id, manifest_hash, manifest, validated):
     run = sql_literal(run_id)
 
     for entry, path in validated:
-
         dataset = entry["dataset"].upper()
 
         expected = entry["record_count"]
@@ -111,14 +177,16 @@ def build_replay_sql(run_id, manifest_hash, manifest, validated):
 
         fixture = f"{CORE_SCHEMA}.M12_FIXTURE_{dataset}"
 
+        # Security: Temporary table names derived from validated datasets.
         setup.append(f"""
 CREATE TEMPORARY TABLE {baseline} AS
 SELECT * FROM {target};
 
 CREATE TEMPORARY TABLE {fixture} AS
 SELECT * FROM {target};
-""")
+""")  # noqa: S608
 
+        # Security: Validated dataset identifiers and record counts.
         initial_checks.append(f"""
 SELECT COUNT(*) INTO :n
 FROM {baseline};
@@ -133,27 +201,22 @@ FROM {baseline};
 IF (n <> {expected}) THEN
     RAISE replay_failed;
 END IF;
-""")
+""")  # noqa: S608
 
+        # Security: Allowlisted landing table and canonical run identifier.
         source = f"""
 (
     SELECT *
     FROM {landing}
     WHERE SOURCE_RUN_ID = {run}
 )
-"""
+"""  # noqa: S608
 
-        initial_checks.append(
-            compare_tables(target, source)
-        )
+        initial_checks.append(compare_tables(target, source))
 
-        replay_checks.append(
-            compare_tables(target, baseline)
-        )
+        replay_checks.append(compare_tables(target, baseline))
 
-        fixture_checks.append(
-            compare_tables(fixture, baseline)
-        )
+        fixture_checks.append(compare_tables(fixture, baseline))
 
     production_merge = generate_sql(
         run_id,
@@ -165,7 +228,6 @@ END IF;
     fixture_merge = production_merge
 
     for entry, _ in validated:
-
         dataset = entry["dataset"].upper()
 
         original = f"{CORE_SCHEMA}.{dataset}"
@@ -218,6 +280,7 @@ IF (n <> 4) THEN
 END IF;
 """
 
+    # Security: Fixed audit schema and validated run identifier.
     audit_checks = f"""
 SELECT COUNT(*) INTO :n
 FROM {AUDIT_SCHEMA}.TRANSFER_RUNS
@@ -243,10 +306,11 @@ WHERE TRANSFER_RUN_ID = {run}
 IF (n <> 5) THEN
     RAISE replay_failed;
 END IF;
-"""
+"""  # noqa: S608
 
     fuel_fixture = f"{CORE_SCHEMA}.M12_FIXTURE_FUEL_OBSERVATIONS"
 
+    # Security: Mutation restricted to a fixed temporary fixture name.
     mutate_fixture = f"""
 -- Simulate a missing current-state record.
 
@@ -276,7 +340,7 @@ WHERE RECORD_KEY = (
     SELECT MAX(RECORD_KEY)
     FROM {fuel_fixture}
 );
-"""
+"""  # noqa: S608
 
     return f"""
 USE ROLE ENERGYGRID_ENGINEER;
@@ -288,19 +352,23 @@ ALTER SESSION SET TIMEZONE = 'UTC';
 
 {chr(10).join(setup)}
 
-{validation_block(
-    chr(10).join(initial_checks) + audit_checks,
-    'INITIAL CORE AND AUDIT VALIDATION PASSED'
-)}
+{
+        validation_block(
+            chr(10).join(initial_checks) + audit_checks,
+            "INITIAL CORE AND AUDIT VALIDATION PASSED",
+        )
+    }
 
 -- Replay the same run against real current-state tables.
 
 {production_merge}
 
-{validation_block(
-    chr(10).join(replay_checks) + replay_metrics,
-    'FULL RECORD REPLAY VALIDATION PASSED'
-)}
+{
+        validation_block(
+            chr(10).join(replay_checks) + replay_metrics,
+            "FULL RECORD REPLAY VALIDATION PASSED",
+        )
+    }
 
 -- Mutations are restricted to TEMPORARY fixture tables.
 
@@ -310,12 +378,14 @@ ALTER SESSION SET TIMEZONE = 'UTC';
 
 {fixture_merge}
 
-{validation_block(
-    chr(10).join(fixture_checks)
-    + fixture_metrics
-    + chr(10).join(replay_checks),
-    'INSERT UPDATE AND ISOLATION VALIDATION PASSED'
-)}
+{
+        validation_block(
+            chr(10).join(fixture_checks)
+            + fixture_metrics
+            + chr(10).join(replay_checks),
+            "INSERT UPDATE AND ISOLATION VALIDATION PASSED",
+        )
+    }
 
 SELECT
     'ALL REPLAY VALIDATIONS PASSED'
@@ -335,16 +405,9 @@ def main():
 
     run_id = str(UUID(args.run_id))
 
-    validated = validate_exports(
+    manifest, validated = validate_exports(
         run_id,
         args.manifest_sha256,
-    )
-
-    manifest = json.loads(
-        (
-            validated[0][1].parent.parent
-            / "transfer_manifest.json"
-        ).read_text(encoding="utf-8")
     )
 
     require(
@@ -359,10 +422,7 @@ def main():
         validated,
     )
 
-    with tempfile.TemporaryDirectory(
-        prefix="energygrid-replay-"
-    ) as temporary:
-
+    with tempfile.TemporaryDirectory(prefix="energygrid-replay-") as temporary:
         path = Path(temporary) / "replay_validation.sql"
 
         path.write_text(

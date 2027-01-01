@@ -1,7 +1,6 @@
 """Bounded local Ollama model provider."""
 
 import json
-
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -10,7 +9,6 @@ from urllib.request import (
     Request,
     build_opener,
 )
-
 
 DEFAULT_ENDPOINT = "http://127.0.0.1:11434/api/chat"
 DEFAULT_MODEL = "qwen2.5:3b"
@@ -40,9 +38,7 @@ class ProviderIncompleteResponseError(ProviderResponseError):
     """Ollama stopped generation before completing its response."""
 
 
-
 class NoRedirectHandler(HTTPRedirectHandler):
-
     def redirect_request(
         self,
         req,
@@ -88,7 +84,6 @@ def validate_prompt(value, field):
 
 
 class OllamaProvider:
-
     def __init__(
         self,
         model=DEFAULT_MODEL,
@@ -97,17 +92,10 @@ class OllamaProvider:
         max_response_bytes=MAX_RESPONSE_BYTES,
     ):
 
-        if (
-            not isinstance(model, str)
-            or not model.strip()
-            or len(model) > 128
-        ):
+        if not isinstance(model, str) or not model.strip() or len(model) > 128:
             raise ValueError("Invalid model name.")
 
-        if (
-            type(timeout_seconds) is not int
-            or not 1 <= timeout_seconds <= 300
-        ):
+        if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 300:
             raise ValueError("Invalid provider timeout.")
 
         if (
@@ -182,7 +170,7 @@ class OllamaProvider:
         ).encode("utf-8")
 
         request = Request(
-            self.endpoint,
+            validate_endpoint(self.endpoint),
             data=body,
             headers={
                 "Content-Type": "application/json",
@@ -192,24 +180,17 @@ class OllamaProvider:
         )
 
         try:
-
             with self._opener.open(
                 request,
                 timeout=self.timeout_seconds,
             ) as response:
-
-                content = response.read(
-                    self.max_response_bytes + 1
-                )
+                content = response.read(self.max_response_bytes + 1)
 
         except HTTPError as error:
-
             status = error.code
             error.close()
 
-            raise ProviderResponseError(
-                f"Ollama HTTP error: {status}"
-            ) from None
+            raise ProviderResponseError(f"Ollama HTTP error: {status}") from None
 
         except (
             URLError,
@@ -217,35 +198,24 @@ class OllamaProvider:
             ConnectionError,
             HTTPException,
         ):
-
-            raise ProviderConnectionError(
-                "Ollama connection failed."
-            ) from None
+            raise ProviderConnectionError("Ollama connection failed.") from None
 
         if len(content) > self.max_response_bytes:
-
-            raise ProviderResponseSizeError(
-                "Ollama response exceeds configured limit."
-            )
+            raise ProviderResponseSizeError("Ollama response exceeds configured limit.")
 
         try:
-
             response_data = json.loads(content)
 
         except (
             UnicodeDecodeError,
             json.JSONDecodeError,
         ):
-
             raise ProviderResponseError(
                 "Ollama returned invalid response JSON."
             ) from None
 
         if not isinstance(response_data, dict):
-
-            raise ProviderResponseError(
-                "Ollama response must be an object."
-            )
+            raise ProviderResponseError("Ollama response must be an object.")
 
         if response_data.get("done_reason") == "length":
             raise ProviderIncompleteResponseError(
@@ -255,26 +225,14 @@ class OllamaProvider:
         message = response_data.get("message")
 
         if not isinstance(message, dict):
-
-            raise ProviderResponseError(
-                "Ollama response message is missing."
-            )
+            raise ProviderResponseError("Ollama response message is missing.")
 
         output = message.get("content")
 
-        if (
-            not isinstance(output, str)
-            or not output.strip()
-        ):
-
-            raise ProviderResponseError(
-                "Ollama returned empty model content."
-            )
+        if not isinstance(output, str) or not output.strip():
+            raise ProviderResponseError("Ollama returned empty model content.")
 
         if len(output.encode("utf-8")) > MAX_OUTPUT_BYTES:
-
-            raise ProviderResponseSizeError(
-                "Model output exceeds configured limit."
-            )
+            raise ProviderResponseSizeError("Model output exceeds configured limit.")
 
         return output

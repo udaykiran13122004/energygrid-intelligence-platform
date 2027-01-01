@@ -1,19 +1,15 @@
 """Evaluate Snowflake monitoring snapshots against warehouse contracts."""
 
 import re
-
-from datetime import date, datetime, time, timezone
+from datetime import UTC, date, datetime, time
 
 from src.monitoring.drift import detect_schema_drift
-
 from src.monitoring.measurements import (
     freshness_lag_seconds,
     record_count_difference,
     validate_count,
 )
-
 from src.monitoring.snowflake import DATASETS
-
 
 ERROR_COLUMNS = (
     "LINEAGE_ERRORS",
@@ -32,9 +28,8 @@ def read_contract(sql):
         r"ENERGYGRID\.M12_LANDING\.([A-Z_]+)"
         r"\s*\((.*?)\);",
         sql,
-        flags=re.S,
+        flags=re.DOTALL,
     ):
-
         name = table.lower()
 
         if name in contracts:
@@ -43,7 +38,6 @@ def read_contract(sql):
         columns = []
 
         for line in body.strip().splitlines():
-
             line = line.strip().rstrip(",")
 
             match = re.fullmatch(
@@ -57,9 +51,7 @@ def read_contract(sql):
             )
 
             if not match:
-                raise ValueError(
-                    f"Unsupported column declaration: {line}"
-                )
+                raise ValueError(f"Unsupported column declaration: {line}")
 
             column, dtype, not_null = match.groups()
 
@@ -74,11 +66,13 @@ def read_contract(sql):
             elif dtype == "TIMESTAMP_LTZ":
                 dtype = "TIMESTAMP_LTZ(9)"
 
-            columns.append({
-                "name": column,
-                "data_type": dtype,
-                "nullable": not_null is None,
-            })
+            columns.append(
+                {
+                    "name": column,
+                    "data_type": dtype,
+                    "nullable": not_null is None,
+                }
+            )
 
         contracts[name] = columns
 
@@ -93,10 +87,7 @@ def observed_contract(rows, dataset):
     columns = []
 
     matching = sorted(
-        (
-            row for row in rows
-            if row["TABLE_NAME"] == dataset.upper()
-        ),
+        (row for row in rows if row["TABLE_NAME"] == dataset.upper()),
         key=lambda row: row["ORDINAL_POSITION"],
     )
 
@@ -104,48 +95,36 @@ def observed_contract(rows, dataset):
         return None
 
     for row in matching:
-
         dtype = row["DATA_TYPE"]
 
         if dtype in {"TEXT", "VARCHAR"}:
-
-            dtype = (
-                f"TEXT({row['CHARACTER_MAXIMUM_LENGTH']})"
-            )
+            dtype = f"TEXT({row['CHARACTER_MAXIMUM_LENGTH']})"
 
         elif dtype == "NUMBER":
-
-            dtype = (
-                f"NUMBER({row['NUMERIC_PRECISION']},"
-                f"{row['NUMERIC_SCALE']})"
-            )
+            dtype = f"NUMBER({row['NUMERIC_PRECISION']},{row['NUMERIC_SCALE']})"
 
         elif dtype.startswith("TIMESTAMP_"):
-
             dtype += f"({row['DATETIME_PRECISION']})"
 
         if row["IS_NULLABLE"] not in {"YES", "NO"}:
             raise ValueError("Invalid column metadata.")
 
-        columns.append({
-            "name": row["COLUMN_NAME"],
-            "data_type": dtype,
-            "nullable": row["IS_NULLABLE"] == "YES",
-        })
+        columns.append(
+            {
+                "name": row["COLUMN_NAME"],
+                "data_type": dtype,
+                "nullable": row["IS_NULLABLE"] == "YES",
+            }
+        )
 
     return columns
 
 
 def index_datasets(rows):
 
-    indexed = {
-        row["DATASET"]: row for row in rows
-    }
+    indexed = {row["DATASET"]: row for row in rows}
 
-    if (
-        len(indexed) != len(rows)
-        or set(indexed) != set(DATASETS)
-    ):
+    if len(indexed) != len(rows) or set(indexed) != set(DATASETS):
         raise ValueError("Unexpected dataset inventory.")
 
     return indexed
@@ -161,13 +140,9 @@ def audit_issues(row, expected):
     issues = int(row["VALIDATION_STATUS"] != "PASSED")
 
     for key in ("EXPECTED_RECORDS", "LOADED_RECORDS", "STAGED_RECORDS"):
-
         issues += int(count_value(row, key) != expected)
 
-    issues += sum(
-        count_value(row, key)
-        for key in ERROR_COLUMNS
-    )
+    issues += sum(count_value(row, key) for key in ERROR_COLUMNS)
 
     return issues
 
@@ -182,23 +157,14 @@ def build_checks(snapshot, contracts):
     if end <= start:
         raise ValueError("Invalid snapshot window.")
 
-    reference = datetime.combine(
-        end, time.min, tzinfo=timezone.utc
-    )
+    reference = datetime.combine(end, time.min, tzinfo=UTC)
 
-    observed_at = datetime.fromisoformat(
-        snapshot["COLLECTED_AT"]
-    )
+    observed_at = datetime.fromisoformat(snapshot["COLLECTED_AT"])
 
-    if (
-        observed_at.utcoffset() is None
-        or observed_at < reference
-    ):
+    if observed_at.utcoffset() is None or observed_at < reference:
         raise ValueError("Invalid snapshot collection time.")
 
-    expected_batch = (
-        f"energygrid_incremental_pipeline:{start}:{end}"
-    )
+    expected_batch = f"energygrid_incremental_pipeline:{start}:{end}"
 
     if snapshot["BATCH_KEY"] != expected_batch:
         raise ValueError("Snapshot batch identity mismatch.")
@@ -220,26 +186,26 @@ def build_checks(snapshot, contracts):
 
     checks = []
 
-    def add(target, metric, category, value,
-            operator="eq", threshold=0, unit="count"):
+    def add(target, metric, category, value, operator="eq", threshold=0, unit="count"):
 
-        checks.append({
-            "rule_key": f"{target}.{metric}",
-            "target_key": target,
-            "category": category,
-            "value": value,
-            "settings": {
-                "metric_key": metric,
-                "operator": operator,
-                "threshold": threshold,
-                "unit": unit,
-            },
-        })
+        checks.append(
+            {
+                "rule_key": f"{target}.{metric}",
+                "target_key": target,
+                "category": category,
+                "value": value,
+                "settings": {
+                    "metric_key": metric,
+                    "operator": operator,
+                    "threshold": threshold,
+                    "unit": unit,
+                },
+            }
+        )
 
     expected_total = 0
 
     for dataset in sorted(DATASETS):
-
         row = core[dataset]
         evidence = audit[dataset]
 
@@ -269,18 +235,22 @@ def build_checks(snapshot, contracts):
             raise ValueError("Inconsistent record key metrics.")
 
         add(
-            target, "record_key_issues",
-            "COMPLETENESS", null_keys + duplicates,
+            target,
+            "record_key_issues",
+            "COMPLETENESS",
+            null_keys + duplicates,
         )
 
         add(
-            target, "invalid_timestamps",
+            target,
+            "invalid_timestamps",
             "COMPLETENESS",
             count_value(row, "INVALID_TIMESTAMPS"),
         )
 
         add(
-            target, "invalid_batch_rows",
+            target,
+            "invalid_batch_rows",
             "RECONCILIATION",
             count_value(row, "INVALID_BATCH_ROWS"),
         )
@@ -291,8 +261,10 @@ def build_checks(snapshot, contracts):
             issues += int(count_value(evidence, key) != expected)
 
         add(
-            target, "audit_issues",
-            "RECONCILIATION", issues,
+            target,
+            "audit_issues",
+            "RECONCILIATION",
+            issues,
         )
 
         schema = detect_schema_drift(
@@ -302,7 +274,8 @@ def build_checks(snapshot, contracts):
         )
 
         add(
-            target, "schema_differences",
+            target,
+            "schema_differences",
             "SCHEMA_DRIFT",
             None if schema is None else schema["difference_count"],
         )
@@ -310,9 +283,7 @@ def build_checks(snapshot, contracts):
         latest = row["LATEST_OBSERVATION"]
 
         if latest is not None:
-
             try:
-
                 lag = freshness_lag_seconds(
                     datetime.fromisoformat(latest),
                     reference,
@@ -325,8 +296,10 @@ def build_checks(snapshot, contracts):
             lag = None
 
         add(
-            target, "freshness_lag_seconds",
-            "FRESHNESS", lag,
+            target,
+            "freshness_lag_seconds",
+            "FRESHNESS",
+            lag,
             operator="le",
             threshold=3600,
             unit="seconds",

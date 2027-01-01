@@ -1,38 +1,22 @@
 import io
 import unittest
-
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse, parse_qs
 from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlparse
 
 from src.ingestion import http_client
 
-
-ENDPOINT = (
-    "https://api.eia.gov/v2/"
-    "electricity/rto/region-data/data/"
-)
+ENDPOINT = "https://api.eia.gov/v2/electricity/rto/region-data/data/"
 
 FAKE_KEY = "synthetic-test-credential"
 
 
 class HTTPClientTests(unittest.TestCase):
-
     def setUp(self):
 
-        self.open = self.enterContext(
-            patch.object(
-                http_client._OPENER,
-                "open"
-            )
-        )
+        self.open = self.enterContext(patch.object(http_client._OPENER, "open"))
 
-        self.sleep = self.enterContext(
-            patch.object(
-                http_client.time,
-                "sleep"
-            )
-        )
+        self.sleep = self.enterContext(patch.object(http_client.time, "sleep"))
 
     def response(self, content):
 
@@ -51,25 +35,18 @@ class HTTPClientTests(unittest.TestCase):
             status,
             "Synthetic HTTP error",
             {},
-            io.BytesIO(b"error")
+            io.BytesIO(b"error"),
         )
 
     def fetch(self, **options):
 
-        return http_client.fetch_bytes(
-            ENDPOINT,
-            {"api_key": FAKE_KEY},
-            **options
-        )
+        return http_client.fetch_bytes(ENDPOINT, {"api_key": FAKE_KEY}, **options)
 
     def test_successful_request(self):
 
         self.open.return_value = self.response(b"success")
 
-        self.assertEqual(
-            self.fetch(),
-            b"success"
-        )
+        self.assertEqual(self.fetch(), b"success")
 
         self.assertEqual(self.open.call_count, 1)
 
@@ -83,13 +60,9 @@ class HTTPClientTests(unittest.TestCase):
 
         request = self.open.call_args.args[0]
 
-        self.assertIsNone(
-            request.get_header("User-agent")
-        )
+        self.assertIsNone(request.get_header("User-agent"))
 
-        self.assertIsNone(
-            request.get_header("Accept")
-        )
+        self.assertIsNone(request.get_header("Accept"))
 
     def test_request_parameters_and_timeout(self):
 
@@ -99,31 +72,17 @@ class HTTPClientTests(unittest.TestCase):
 
         request = self.open.call_args.args[0]
 
-        parameters = parse_qs(
-            urlparse(request.full_url).query
-        )
+        parameters = parse_qs(urlparse(request.full_url).query)
 
-        self.assertEqual(
-            parameters["api_key"],
-            [FAKE_KEY]
-        )
+        self.assertEqual(parameters["api_key"], [FAKE_KEY])
 
-        self.assertEqual(
-            self.open.call_args.kwargs["timeout"],
-            30
-        )
+        self.assertEqual(self.open.call_args.kwargs["timeout"], 30)
 
     def test_retry_after_server_failure(self):
 
-        self.open.side_effect = [
-            self.http_error(503),
-            self.response(b"recovered")
-        ]
+        self.open.side_effect = [self.http_error(503), self.response(b"recovered")]
 
-        self.assertEqual(
-            self.fetch(),
-            b"recovered"
-        )
+        self.assertEqual(self.fetch(), b"recovered")
 
         self.assertEqual(self.open.call_count, 2)
 
@@ -131,15 +90,9 @@ class HTTPClientTests(unittest.TestCase):
 
     def test_rate_limit_retry(self):
 
-        self.open.side_effect = [
-            self.http_error(429),
-            self.response(b"recovered")
-        ]
+        self.open.side_effect = [self.http_error(429), self.response(b"recovered")]
 
-        self.assertEqual(
-            self.fetch(),
-            b"recovered"
-        )
+        self.assertEqual(self.fetch(), b"recovered")
 
         self.assertEqual(self.open.call_count, 2)
 
@@ -147,27 +100,18 @@ class HTTPClientTests(unittest.TestCase):
 
         self.open.side_effect = [
             URLError("Synthetic connection failure"),
-            self.response(b"recovered")
+            self.response(b"recovered"),
         ]
 
-        self.assertEqual(
-            self.fetch(),
-            b"recovered"
-        )
+        self.assertEqual(self.fetch(), b"recovered")
 
         self.assertEqual(self.open.call_count, 2)
 
     def test_timeout_recovery(self):
 
-        self.open.side_effect = [
-            TimeoutError(),
-            self.response(b"recovered")
-        ]
+        self.open.side_effect = [TimeoutError(), self.response(b"recovered")]
 
-        self.assertEqual(
-            self.fetch(),
-            b"recovered"
-        )
+        self.assertEqual(self.fetch(), b"recovered")
 
         self.assertEqual(self.open.call_count, 2)
 
@@ -176,47 +120,32 @@ class HTTPClientTests(unittest.TestCase):
         self.open.side_effect = [
             self.http_error(503),
             self.http_error(503),
-            self.http_error(503)
+            self.http_error(503),
         ]
 
-        with self.assertRaises(
-            http_client.SourceRequestError
-        ) as caught:
-
+        with self.assertRaises(http_client.SourceRequestError) as caught:
             self.fetch()
 
         self.assertEqual(self.open.call_count, 3)
 
-        delays = [
-            call.args[0]
-            for call in self.sleep.call_args_list
-        ]
+        delays = [call.args[0] for call in self.sleep.call_args_list]
 
         self.assertEqual(delays, [1, 2])
 
-        self.assertNotIn(
-            FAKE_KEY,
-            str(caught.exception)
-        )
+        self.assertNotIn(FAKE_KEY, str(caught.exception))
 
     def test_nonretryable_client_error(self):
 
         self.open.side_effect = self.http_error(403)
 
-        with self.assertRaises(
-            http_client.SourceRequestError
-        ) as caught:
-
+        with self.assertRaises(http_client.SourceRequestError) as caught:
             self.fetch()
 
         self.assertEqual(self.open.call_count, 1)
 
         self.sleep.assert_not_called()
 
-        self.assertEqual(
-            str(caught.exception),
-            "Source HTTP error: 403"
-        )
+        self.assertEqual(str(caught.exception), "Source HTTP error: 403")
 
     def test_response_size_limit(self):
 
@@ -224,10 +153,7 @@ class HTTPClientTests(unittest.TestCase):
 
         self.open.return_value = response
 
-        with self.assertRaises(
-            http_client.ResponseSizeError
-        ):
-
+        with self.assertRaises(http_client.ResponseSizeError):
             self.fetch(max_response_bytes=5)
 
         response.read.assert_called_once_with(6)
@@ -238,19 +164,12 @@ class HTTPClientTests(unittest.TestCase):
 
         self.open.return_value = self.response(b"12345")
 
-        self.assertEqual(
-            self.fetch(max_response_bytes=5),
-            b"12345"
-        )
+        self.assertEqual(self.fetch(max_response_bytes=5), b"12345")
 
     def test_unapproved_endpoint_rejected(self):
 
         with self.assertRaises(ValueError):
-
-            http_client.fetch_bytes(
-                "https://example.com",
-                {"api_key": FAKE_KEY}
-            )
+            http_client.fetch_bytes("https://example.com", {"api_key": FAKE_KEY})
 
         self.open.assert_not_called()
 
@@ -259,12 +178,7 @@ class HTTPClientTests(unittest.TestCase):
         handler = http_client.NoRedirectHandler()
 
         result = handler.redirect_request(
-            None,
-            None,
-            302,
-            "Found",
-            {},
-            "https://example.com"
+            None, None, 302, "Found", {}, "https://example.com"
         )
 
         self.assertIsNone(result)
@@ -273,10 +187,7 @@ class HTTPClientTests(unittest.TestCase):
 
         self.open.side_effect = self.http_error(302)
 
-        with self.assertRaises(
-            http_client.SourceRequestError
-        ):
-
+        with self.assertRaises(http_client.SourceRequestError):
             self.fetch()
 
         self.assertEqual(self.open.call_count, 1)
@@ -294,44 +205,28 @@ class HTTPClientTests(unittest.TestCase):
             {"max_response_bytes": 0},
             {"max_response_bytes": -1},
             {"backoff_seconds": -1},
-            {"backoff_seconds": 11}
+            {"backoff_seconds": 11},
         ]
 
         for options in scenarios:
-
             with self.subTest(options=options):
-
                 with self.assertRaises(ValueError):
-
                     self.fetch(**options)
 
         self.open.assert_not_called()
 
     def test_connection_error_sanitization(self):
 
-        self.open.side_effect = URLError(
-            "Sensitive request URL: " + FAKE_KEY
-        )
+        self.open.side_effect = URLError("Sensitive request URL: " + FAKE_KEY)
 
-        with self.assertRaises(
-            http_client.SourceRequestError
-        ) as caught:
-
+        with self.assertRaises(http_client.SourceRequestError) as caught:
             self.fetch(attempts=1)
 
-        self.assertEqual(
-            str(caught.exception),
-            "Source connection failed"
-        )
+        self.assertEqual(str(caught.exception), "Source connection failed")
 
-        self.assertNotIn(
-            FAKE_KEY,
-            str(caught.exception)
-        )
+        self.assertNotIn(FAKE_KEY, str(caught.exception))
 
-        self.assertTrue(
-            caught.exception.__suppress_context__
-        )
+        self.assertTrue(caught.exception.__suppress_context__)
 
 
 if __name__ == "__main__":

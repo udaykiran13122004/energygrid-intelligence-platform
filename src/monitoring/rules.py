@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from operator import eq, ge, gt, le, lt
 
-
 OPERATORS = {
     "eq": eq,
     "ge": ge,
@@ -28,11 +27,7 @@ SEVERITIES = {"WARNING", "ERROR", "CRITICAL"}
 
 def require_text(value, field):
 
-    if (
-        not isinstance(value, str)
-        or not value.strip()
-        or value != value.strip()
-    ):
+    if not isinstance(value, str) or not value.strip() or value != value.strip():
         raise ValueError(f"Invalid {field}.")
 
     return value
@@ -54,10 +49,7 @@ def numeric_value(value):
     if not number.is_finite():
         raise ValueError("Non-finite measurement.")
 
-    if (
-        len(number.as_tuple().digits) > 100
-        or abs(number.as_tuple().exponent) > 100
-    ):
+    if len(number.as_tuple().digits) > 100 or abs(number.as_tuple().exponent) > 100:
         raise ValueError("Measurement exceeds numeric limits.")
 
     return number
@@ -91,28 +83,21 @@ def normalize_settings(settings):
     if set(settings) != required:
         raise ValueError("Invalid numeric rule settings.")
 
-    operator = require_text(
-        settings["operator"], "operator"
-    )
+    operator = require_text(settings["operator"], "operator")
 
     if operator not in OPERATORS:
         raise ValueError("Unsupported comparison operator.")
 
     return {
-        "metric_key": require_text(
-            settings["metric_key"], "metric_key"
-        ),
+        "metric_key": require_text(settings["metric_key"], "metric_key"),
         "operator": operator,
-        "threshold": numeric_text(
-            numeric_value(settings["threshold"])
-        ),
+        "threshold": numeric_text(numeric_value(settings["threshold"])),
         "unit": require_text(settings["unit"], "unit"),
     }
 
 
 @dataclass(frozen=True)
 class Evaluation:
-
     result: str
     expected: dict
     observed: dict | None
@@ -124,7 +109,6 @@ def evaluate_numeric(settings, observed, unit):
     expected = normalize_settings(settings)
 
     if observed is None:
-
         return Evaluation(
             "UNKNOWN",
             expected,
@@ -133,7 +117,6 @@ def evaluate_numeric(settings, observed, unit):
         )
 
     if unit != expected["unit"]:
-
         return Evaluation(
             "ERROR",
             expected,
@@ -153,9 +136,7 @@ def evaluate_numeric(settings, observed, unit):
 
     threshold = numeric_value(expected["threshold"])
 
-    passed = OPERATORS[expected["operator"]](
-        value, threshold
-    )
+    passed = OPERATORS[expected["operator"]](value, threshold)
 
     return Evaluation(
         "PASSED" if passed else "FAILED",
@@ -164,9 +145,5 @@ def evaluate_numeric(settings, observed, unit):
             "value": numeric_text(value),
             "unit": unit,
         },
-        (
-            "Quality threshold satisfied."
-            if passed
-            else "Quality threshold violated."
-        ),
+        ("Quality threshold satisfied." if passed else "Quality threshold violated."),
     )

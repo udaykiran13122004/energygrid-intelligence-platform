@@ -3,10 +3,8 @@
 import hashlib
 import json
 import math
-
 from dataclasses import dataclass
-from datetime import datetime, timezone
-
+from datetime import UTC, datetime
 
 SOURCE_SYSTEMS = {
     "MONITORING",
@@ -36,29 +34,23 @@ def validate_json(value, depth=0):
     if depth > 12:
         raise ValueError("JSON nesting limit exceeded.")
 
-    if value is None or type(value) in {
-        str, bool, int
-    }:
+    if value is None or type(value) in {str, bool, int}:
         return
 
     if type(value) is float:
-
         if not math.isfinite(value):
             raise ValueError("Non-finite JSON value.")
 
         return
 
     if isinstance(value, list):
-
         for item in value:
             validate_json(item, depth + 1)
 
         return
 
     if isinstance(value, dict):
-
         for key, item in value.items():
-
             if not isinstance(key, str):
                 raise ValueError("JSON keys must be strings.")
 
@@ -89,25 +81,19 @@ def canonical_json(value, maximum_bytes=32768):
 
 def sha256_json(value):
 
-    return hashlib.sha256(
-        canonical_json(value)
-    ).hexdigest()
+    return hashlib.sha256(canonical_json(value)).hexdigest()
 
 
 def utc_datetime(value):
 
-    if (
-        not isinstance(value, datetime)
-        or value.utcoffset() is None
-    ):
+    if not isinstance(value, datetime) or value.utcoffset() is None:
         raise ValueError("Timezone-aware datetime required.")
 
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
 @dataclass(frozen=True)
 class Evidence:
-
     evidence_key: str
     source_system: str
     source_reference: str
@@ -127,9 +113,7 @@ class Evidence:
         if source_system not in SOURCE_SYSTEMS:
             raise ValueError("Unsupported evidence source.")
 
-        require_text(
-            source_reference, "source_reference", 512
-        )
+        require_text(source_reference, "source_reference", 512)
 
         if not isinstance(payload, dict):
             raise ValueError("Evidence payload must be an object.")
@@ -137,22 +121,20 @@ class Evidence:
         if observed_at is not None:
             observed_at = utc_datetime(observed_at)
 
-        content = canonical_json(
-            payload, maximum_bytes=16384
-        )
+        content = canonical_json(payload, maximum_bytes=16384)
 
         payload_hash = hashlib.sha256(content).hexdigest()
 
-        identity = sha256_json({
-            "source_system": source_system,
-            "source_reference": source_reference,
-            "observed_at": (
-                observed_at.isoformat()
-                if observed_at is not None
-                else None
-            ),
-            "payload_sha256": payload_hash,
-        })
+        identity = sha256_json(
+            {
+                "source_system": source_system,
+                "source_reference": source_reference,
+                "observed_at": (
+                    observed_at.isoformat() if observed_at is not None else None
+                ),
+                "payload_sha256": payload_hash,
+            }
+        )
 
         return cls(
             evidence_key="E-" + identity[:20],
@@ -175,9 +157,7 @@ class Evidence:
             "source_system": self.source_system,
             "source_reference": self.source_reference,
             "observed_at": (
-                self.observed_at.isoformat()
-                if self.observed_at is not None
-                else None
+                self.observed_at.isoformat() if self.observed_at is not None else None
             ),
             "payload": self.payload,
         }
@@ -188,7 +168,6 @@ def reject_duplicate_keys(pairs):
     result = {}
 
     for key, value in pairs:
-
         if key in result:
             raise ValueError("Duplicate JSON object key.")
 
@@ -204,10 +183,7 @@ def reject_constant(value):
 
 def parse_model_json(content):
 
-    if (
-        not isinstance(content, str)
-        or len(content.encode("utf-8")) > 32768
-    ):
+    if not isinstance(content, str) or len(content.encode("utf-8")) > 32768:
         raise ValueError("Invalid model response size.")
 
     value = json.loads(
@@ -245,17 +221,13 @@ def require_fields(item, fields):
             details.append("unexpected fields: " + ", ".join(unexpected))
 
         raise ValueError(
-            "Invalid investigation object fields (" +
-            "; ".join(details) + ")."
+            "Invalid investigation object fields (" + "; ".join(details) + ")."
         )
 
 
 def require_list(value, field, minimum=0, maximum=6):
 
-    if (
-        not isinstance(value, list)
-        or not minimum <= len(value) <= maximum
-    ):
+    if not isinstance(value, list) or not minimum <= len(value) <= maximum:
         raise ValueError(f"Invalid {field} list.")
 
     return value
@@ -264,19 +236,17 @@ def require_list(value, field, minimum=0, maximum=6):
 def validate_references(references, known_evidence):
 
     require_list(
-        references, "evidence references",
-        minimum=1, maximum=8,
+        references,
+        "evidence references",
+        minimum=1,
+        maximum=8,
     )
 
     for reference in references:
-
         require_text(reference, "evidence reference", 64)
 
         if reference not in known_evidence:
-
-            raise ValueError(
-                "Unsupported evidence reference."
-            )
+            raise ValueError("Unsupported evidence reference.")
 
     if len(set(references)) != len(references):
         raise ValueError("Duplicate evidence reference.")
@@ -298,21 +268,13 @@ def validate_analysis(analysis, known_evidence):
         "observations",
         minimum=1,
     ):
-
-        require_fields(
-            item, {"statement", "evidence_keys"}
-        )
+        require_fields(item, {"statement", "evidence_keys"})
 
         require_text(item["statement"], "observation")
 
-        validate_references(
-            item["evidence_keys"], known_evidence
-        )
+        validate_references(item["evidence_keys"], known_evidence)
 
-    for item in require_list(
-        analysis["hypotheses"], "hypotheses"
-    ):
-
+    for item in require_list(analysis["hypotheses"], "hypotheses"):
         require_fields(
             item,
             {"statement", "evidence_keys", "confidence"},
@@ -323,14 +285,9 @@ def validate_analysis(analysis, known_evidence):
         if item["confidence"] not in CONFIDENCE_LEVELS:
             raise ValueError("Invalid confidence level.")
 
-        validate_references(
-            item["evidence_keys"], known_evidence
-        )
+        validate_references(item["evidence_keys"], known_evidence)
 
-    for item in require_list(
-        analysis["missing_evidence"], "missing evidence"
-    ):
-
+    for item in require_list(analysis["missing_evidence"], "missing evidence"):
         require_text(item, "missing evidence item")
 
     canonical_json(analysis)
@@ -351,12 +308,9 @@ def validate_recommendations(
     )
 
     if len(recommendations) > 2:
-        raise ValueError(
-            "An investigation may contain at most two recommendations."
-        )
+        raise ValueError("An investigation may contain at most two recommendations.")
 
     for item in recommendations:
-
         require_fields(
             item,
             {
@@ -368,15 +322,10 @@ def validate_recommendations(
 
         require_text(item["action"], "recommended action")
 
-        validate_references(
-            item["evidence_keys"], known_evidence
-        )
+        validate_references(item["evidence_keys"], known_evidence)
 
         if item["requires_human_approval"] is not True:
-
-            raise ValueError(
-                "Investigation actions require human review."
-            )
+            raise ValueError("Investigation actions require human review.")
 
     canonical_json(response)
 

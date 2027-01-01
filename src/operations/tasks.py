@@ -7,7 +7,6 @@ from src.operations.runs import (
 
 
 class TaskAttemptStore:
-
     def __init__(self, conn):
         self.conn = conn
 
@@ -20,7 +19,7 @@ class TaskAttemptStore:
             WHERE run_id = %s
             FOR UPDATE
             """,
-            (run_id,)
+            (run_id,),
         ).fetchone()
 
         if run is None:
@@ -28,14 +27,7 @@ class TaskAttemptStore:
 
         return run
 
-    def _event(
-        self,
-        run_id,
-        task_attempt_id,
-        event_type,
-        message,
-        severity="INFO"
-    ):
+    def _event(self, run_id, task_attempt_id, event_type, message, severity="INFO"):
 
         self.conn.execute(
             """
@@ -48,29 +40,16 @@ class TaskAttemptStore:
             )
             VALUES (%s, %s, %s, %s, %s)
             """,
-            (
-                run_id,
-                task_attempt_id,
-                event_type,
-                severity,
-                message
-            )
+            (run_id, task_attempt_id, event_type, severity, message),
         )
 
-    def start_attempt(
-        self,
-        run_id,
-        task_key,
-        attempt_number
-    ):
+    def start_attempt(self, run_id, task_key, attempt_number):
 
         if not isinstance(task_key, str) or not task_key.strip():
             raise ValueError("Task key cannot be empty.")
 
         if type(attempt_number) is not int or attempt_number < 1:
-            raise ValueError(
-                "Attempt number must be a positive integer."
-            )
+            raise ValueError("Attempt number must be a positive integer.")
 
         run = self._lock_run(run_id)
 
@@ -82,20 +61,14 @@ class TaskAttemptStore:
               AND task_key = %s
               AND attempt_number = %s
             """,
-            (
-                run_id,
-                task_key,
-                attempt_number
-            )
+            (run_id, task_key, attempt_number),
         ).fetchone()
 
         if existing is not None:
             return existing, False
 
         if run["status"] != "RUNNING":
-            raise InvalidTransitionError(
-                "Tasks require a running pipeline."
-            )
+            raise InvalidTransitionError("Tasks require a running pipeline.")
 
         previous = self.conn.execute(
             """
@@ -106,25 +79,16 @@ class TaskAttemptStore:
             ORDER BY attempt_number DESC
             LIMIT 1
             """,
-            (
-                run_id,
-                task_key
-            )
+            (run_id, task_key),
         ).fetchone()
 
         if previous is None:
-
             if attempt_number != 1:
-                raise OperationalConflictError(
-                    "First task attempt must be attempt 1."
-                )
+                raise OperationalConflictError("First task attempt must be attempt 1.")
 
         else:
-
             if attempt_number != previous["attempt_number"] + 1:
-                raise OperationalConflictError(
-                    "Task attempts must be sequential."
-                )
+                raise OperationalConflictError("Task attempts must be sequential.")
 
             if previous["status"] != "FAILED":
                 raise InvalidTransitionError(
@@ -145,18 +109,14 @@ class TaskAttemptStore:
             )
             RETURNING *
             """,
-            (
-                run_id,
-                task_key,
-                attempt_number
-            )
+            (run_id, task_key, attempt_number),
         ).fetchone()
 
         self._event(
             run_id,
             attempt["task_attempt_id"],
             "TASK_STARTED",
-            f"Task {task_key} attempt {attempt_number} started."
+            f"Task {task_key} attempt {attempt_number} started.",
         )
 
         return attempt, True
@@ -169,36 +129,25 @@ class TaskAttemptStore:
         records_read=None,
         records_written=None,
         error_code=None,
-        error_message=None
+        error_message=None,
     ):
 
         if status not in {"SUCCEEDED", "FAILED"}:
             raise ValueError("Invalid task completion status.")
 
         for count in (records_read, records_written):
-
-            if count is not None and (
-                type(count) is not int or count < 0
-            ):
-                raise ValueError(
-                    "Record counts must be non-negative integers."
-                )
+            if count is not None and (type(count) is not int or count < 0):
+                raise ValueError("Record counts must be non-negative integers.")
 
         if status == "FAILED" and (
-            not isinstance(error_code, str)
-            or not error_code.strip()
+            not isinstance(error_code, str) or not error_code.strip()
         ):
-            raise ValueError(
-                "Failed tasks require an error code."
-            )
+            raise ValueError("Failed tasks require an error code.")
 
         if status == "SUCCEEDED" and (
-            error_code is not None
-            or error_message is not None
+            error_code is not None or error_message is not None
         ):
-            raise ValueError(
-                "Successful tasks cannot contain failure details."
-            )
+            raise ValueError("Successful tasks cannot contain failure details.")
 
         run = self._lock_run(run_id)
 
@@ -210,47 +159,32 @@ class TaskAttemptStore:
               AND task_attempt_id = %s
             FOR UPDATE
             """,
-            (
-                run_id,
-                task_attempt_id
-            )
+            (run_id, task_attempt_id),
         ).fetchone()
 
         if attempt is None:
             raise LookupError("Task attempt not found.")
 
         if attempt["status"] == status:
-
-            expected = (
-                records_read,
-                records_written,
-                error_code,
-                error_message
-            )
+            expected = (records_read, records_written, error_code, error_message)
 
             actual = (
                 attempt["records_read"],
                 attempt["records_written"],
                 attempt["error_code"],
-                attempt["error_message"]
+                attempt["error_message"],
             )
 
             if actual != expected:
-                raise OperationalConflictError(
-                    "Task completion parameters conflict."
-                )
+                raise OperationalConflictError("Task completion parameters conflict.")
 
             return attempt, False
 
         if run["status"] != "RUNNING":
-            raise InvalidTransitionError(
-                "Pipeline is not running."
-            )
+            raise InvalidTransitionError("Pipeline is not running.")
 
         if attempt["status"] != "RUNNING":
-            raise InvalidTransitionError(
-                "Only running task attempts can be completed."
-            )
+            raise InvalidTransitionError("Only running task attempts can be completed.")
 
         updated = self.conn.execute(
             """
@@ -274,14 +208,12 @@ class TaskAttemptStore:
                 error_code,
                 error_message,
                 run_id,
-                task_attempt_id
-            )
+                task_attempt_id,
+            ),
         ).fetchone()
 
         if updated is None:
-            raise InvalidTransitionError(
-                "Task completion transition failed."
-            )
+            raise InvalidTransitionError("Task completion transition failed.")
 
         self._event(
             run_id,
@@ -289,7 +221,7 @@ class TaskAttemptStore:
             f"TASK_{status}",
             f"Task {attempt['task_key']} attempt "
             f"{attempt['attempt_number']} completed: {status}.",
-            severity="ERROR" if status == "FAILED" else "INFO"
+            severity="ERROR" if status == "FAILED" else "INFO",
         )
 
         return updated, True
@@ -303,5 +235,5 @@ class TaskAttemptStore:
             WHERE run_id = %s
             ORDER BY task_key, attempt_number
             """,
-            (run_id,)
+            (run_id,),
         ).fetchall()

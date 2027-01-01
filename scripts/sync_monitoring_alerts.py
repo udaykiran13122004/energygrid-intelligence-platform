@@ -3,11 +3,7 @@
 from src.monitoring.alerts import AlertEngine
 from src.operations.db import OpsDatabase
 
-
-RULE_KEY = (
-    "operations.energygrid_incremental_pipeline."
-    "manual.execution_seconds"
-)
+RULE_KEY = "operations.energygrid_incremental_pipeline.manual.execution_seconds"
 
 
 def main():
@@ -30,7 +26,6 @@ def main():
         raise RuntimeError("Unexpected database identity.")
 
     with db.transaction() as conn:
-
         evaluation = conn.execute(
             """
             SELECT *
@@ -50,9 +45,7 @@ def main():
 
         evaluation_id = evaluation["evaluation_id"]
 
-        result = AlertEngine(conn).process_evaluation(
-            evaluation_id
-        )
+        result = AlertEngine(conn).process_evaluation(evaluation_id)
 
     print("===== REAL MONITORING ALERT =====")
     print("Rule:", RULE_KEY)
@@ -68,10 +61,7 @@ def main():
         raise RuntimeError("Expected incident not found.")
 
     with db.transaction() as conn:
-
-        replay = AlertEngine(conn).process_evaluation(
-            evaluation_id
-        )
+        replay = AlertEngine(conn).process_evaluation(evaluation_id)
 
         if (
             replay["action"] != "REPLAY"

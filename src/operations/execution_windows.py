@@ -2,10 +2,8 @@
 
 import json
 import re
-
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
-
+from datetime import UTC, date, datetime, timedelta
 
 DEFAULT_START = "2024-07-01"
 DEFAULT_END = "2024-07-02"
@@ -19,7 +17,6 @@ def parse_date(value):
         r"[0-9]{4}-[0-9]{2}-[0-9]{2}",
         value,
     ):
-
         raise ValueError("Expected YYYY-MM-DD date.")
 
     return date.fromisoformat(value)
@@ -27,7 +24,6 @@ def parse_date(value):
 
 @dataclass(frozen=True)
 class ExecutionWindow:
-
     start: date
     end: date
     trigger_type: str
@@ -38,7 +34,7 @@ class ExecutionWindow:
         return datetime.combine(
             self.start,
             datetime.min.time(),
-            tzinfo=timezone.utc,
+            tzinfo=UTC,
         )
 
     @property
@@ -47,7 +43,7 @@ class ExecutionWindow:
         return datetime.combine(
             self.end,
             datetime.min.time(),
-            tzinfo=timezone.utc,
+            tzinfo=UTC,
         )
 
 
@@ -66,27 +62,16 @@ def validate_window(
     maximum_date = parse_date(maximum)
 
     if minimum_date >= maximum_date:
-
         raise ValueError("Invalid configured date range.")
 
     if trigger_type not in {"MANUAL", "BACKFILL"}:
-
         raise ValueError("Unsupported historical trigger type.")
 
     if end_date - start_date != timedelta(days=1):
+        raise ValueError("Each execution requires exactly one day.")
 
-        raise ValueError(
-            "Each execution requires exactly one day."
-        )
-
-    if (
-        start_date < minimum_date
-        or end_date > maximum_date
-    ):
-
-        raise ValueError(
-            "Execution exceeds the configured historical range."
-        )
+    if start_date < minimum_date or end_date > maximum_date:
+        raise ValueError("Execution exceeds the configured historical range.")
 
     return ExecutionWindow(
         start=start_date,
@@ -103,14 +88,10 @@ def resolve_historical_request(
     conf = json.loads(raw_conf)
 
     if conf is None:
-
         conf = {}
 
     if not isinstance(conf, dict):
-
-        raise ValueError(
-            "Historical configuration must be an object."
-        )
+        raise ValueError("Historical configuration must be an object.")
 
     allowed = {
         "window_start",
@@ -119,19 +100,13 @@ def resolve_historical_request(
     }
 
     if set(conf) - allowed:
-
-        raise ValueError(
-            "Unexpected historical configuration fields."
-        )
+        raise ValueError("Unexpected historical configuration fields.")
 
     has_start = "window_start" in conf
     has_end = "window_end" in conf
 
     if has_start != has_end:
-
-        raise ValueError(
-            "Both execution window boundaries are required."
-        )
+        raise ValueError("Both execution window boundaries are required.")
 
     trigger_type = conf.get(
         "trigger_type",
@@ -139,10 +114,7 @@ def resolve_historical_request(
     )
 
     if trigger_type == "BACKFILL" and not has_start:
-
-        raise ValueError(
-            "Backfill requires explicit execution dates."
-        )
+        raise ValueError("Backfill requires explicit execution dates.")
 
     return validate_window(
         start=conf.get("window_start", DEFAULT_START),
@@ -161,15 +133,11 @@ def plan_backfill(start, end, historical_config):
     days = (last - first).days
 
     if not 1 <= days <= MAX_BACKFILL_DAYS:
-
-        raise ValueError(
-            "Backfill must contain between one and seven days."
-        )
+        raise ValueError("Backfill must contain between one and seven days.")
 
     windows = []
 
     for offset in range(days):
-
         current = first + timedelta(days=offset)
 
         following = current + timedelta(days=1)
@@ -178,12 +146,8 @@ def plan_backfill(start, end, historical_config):
             validate_window(
                 start=current.isoformat(),
                 end=following.isoformat(),
-                minimum=historical_config[
-                    "start_date_inclusive"
-                ],
-                maximum=historical_config[
-                    "end_date_exclusive"
-                ],
+                minimum=historical_config["start_date_inclusive"],
+                maximum=historical_config["end_date_exclusive"],
                 trigger_type="BACKFILL",
             )
         )

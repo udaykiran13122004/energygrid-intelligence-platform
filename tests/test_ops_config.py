@@ -2,14 +2,12 @@
 
 import tempfile
 import unittest
-
 from pathlib import Path
 
 from src.operations.config import OpsDatabaseConfig
 
 
 class TestOpsDatabaseConfig(unittest.TestCase):
-
     def test_default_configuration(self):
 
         config = OpsDatabaseConfig.from_env({})
@@ -21,12 +19,14 @@ class TestOpsDatabaseConfig(unittest.TestCase):
 
     def test_environment_overrides(self):
 
-        config = OpsDatabaseConfig.from_env({
-            "ENERGYGRID_OPS_HOST": "postgres",
-            "ENERGYGRID_OPS_PORT": "5432",
-            "ENERGYGRID_OPS_DATABASE": "energygrid_ops_test",
-            "ENERGYGRID_OPS_TIMEOUT": "20"
-        })
+        config = OpsDatabaseConfig.from_env(
+            {
+                "ENERGYGRID_OPS_HOST": "postgres",
+                "ENERGYGRID_OPS_PORT": "5432",
+                "ENERGYGRID_OPS_DATABASE": "energygrid_ops_test",
+                "ENERGYGRID_OPS_TIMEOUT": "20",
+            }
+        )
 
         self.assertEqual(config.host, "postgres")
         self.assertEqual(config.port, 5432)
@@ -56,10 +56,7 @@ class TestOpsDatabaseConfig(unittest.TestCase):
     def test_missing_password_file(self):
 
         with tempfile.TemporaryDirectory() as directory:
-
-            config = OpsDatabaseConfig(
-                password_file=Path(directory) / "missing"
-            )
+            config = OpsDatabaseConfig(password_file=Path(directory) / "missing")
 
             with self.assertRaises(FileNotFoundError):
                 config.read_password()
@@ -67,7 +64,6 @@ class TestOpsDatabaseConfig(unittest.TestCase):
     def test_empty_password_file(self):
 
         with tempfile.TemporaryDirectory() as directory:
-
             path = Path(directory) / "password"
             path.write_text("  \n", encoding="utf-8")
 
@@ -79,25 +75,15 @@ class TestOpsDatabaseConfig(unittest.TestCase):
     def test_password_loading(self):
 
         with tempfile.TemporaryDirectory() as directory:
-
             path = Path(directory) / "password"
 
-            path.write_text(
-                "synthetic-test-password\n",
-                encoding="utf-8"
-            )
+            path.write_text("synthetic-test-password\n", encoding="utf-8")
 
             config = OpsDatabaseConfig(password_file=path)
 
-            self.assertEqual(
-                config.read_password(),
-                "synthetic-test-password"
-            )
+            self.assertEqual(config.read_password(), "synthetic-test-password")
 
-            self.assertNotIn(
-                "synthetic-test-password",
-                repr(config)
-            )
+            self.assertNotIn("synthetic-test-password", repr(config))
 
 
 if __name__ == "__main__":

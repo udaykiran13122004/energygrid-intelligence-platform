@@ -3,22 +3,20 @@
 from unittest.mock import patch
 from uuid import uuid4
 
-from src.operations.db import OpsDatabase
-from src.operations.runs import (
-    PipelineRunStore,
-    OperationalConflictError,
-)
-from src.operations.tasks import TaskAttemptStore
 from src.operations.completion import RunCompletionStore
-
+from src.operations.db import OpsDatabase
+from src.operations.incremental_completion import (
+    finalize_incremental_batch,
+)
 from src.operations.incremental_watermark import (
     IncrementalWatermarkStore,
     WatermarkPlan,
 )
-
-from src.operations.incremental_completion import (
-    finalize_incremental_batch,
+from src.operations.runs import (
+    OperationalConflictError,
+    PipelineRunStore,
 )
+from src.operations.tasks import TaskAttemptStore
 
 
 def require(condition, message):
@@ -51,7 +49,6 @@ def main():
     def create_run(plan):
 
         with db.transaction() as conn:
-
             runs = PipelineRunStore(conn)
             tasks = TaskAttemptStore(conn)
             completion = RunCompletionStore(conn)
@@ -107,9 +104,7 @@ def main():
         "src.operations.incremental_watermark.PIPELINE_KEY",
         pipeline_key,
     ):
-
         with db.transaction() as conn:
-
             PipelineRunStore(conn).register_pipeline(
                 pipeline_key,
                 "Test-only Durable Incremental Commit Drill",
@@ -125,7 +120,6 @@ def main():
         finalize(first_id, first)
 
         with db.transaction() as conn:
-
             store = IncrementalWatermarkStore(conn)
             checkpoint = store.current_checkpoint()
 
@@ -135,8 +129,7 @@ def main():
             )
 
             require(
-                PipelineRunStore(conn).get_run(first_id)["status"]
-                == "SUCCEEDED",
+                PipelineRunStore(conn).get_run(first_id)["status"] == "SUCCEEDED",
                 "Initial run completion was not committed.",
             )
 
@@ -156,25 +149,16 @@ def main():
         )
 
         try:
-
             finalize(second_id, stale)
 
         except OperationalConflictError:
-
             print("PASSED: Stale revision rejected")
 
         else:
-
-            raise RuntimeError(
-                "Stale checkpoint unexpectedly accepted."
-            )
+            raise RuntimeError("Stale checkpoint unexpectedly accepted.")
 
         with db.transaction() as conn:
-
-            checkpoint = (
-                IncrementalWatermarkStore(conn)
-                .current_checkpoint()
-            )
+            checkpoint = IncrementalWatermarkStore(conn).current_checkpoint()
 
             require(
                 checkpoint["revision"] == 1,
@@ -182,8 +166,7 @@ def main():
             )
 
             require(
-                PipelineRunStore(conn).get_run(second_id)["status"]
-                == "RUNNING",
+                PipelineRunStore(conn).get_run(second_id)["status"] == "RUNNING",
                 "Failed transaction modified run status.",
             )
 
@@ -199,19 +182,14 @@ def main():
         replay = finalize(second_id, second)
 
         require(
-            not replay["checkpoint_changed"]
-            and not replay["run_changed"],
+            not replay["checkpoint_changed"] and not replay["run_changed"],
             "Completion replay was not idempotent.",
         )
 
         print("PASSED: Idempotent completion replay")
 
         with db.transaction() as conn:
-
-            checkpoint = (
-                IncrementalWatermarkStore(conn)
-                .current_checkpoint()
-            )
+            checkpoint = IncrementalWatermarkStore(conn).current_checkpoint()
 
             require(
                 checkpoint["revision"] == 2,
@@ -219,14 +197,12 @@ def main():
             )
 
             require(
-                checkpoint["position"]["next_window_start"]
-                == "2024-07-03",
+                checkpoint["position"]["next_window_start"] == "2024-07-03",
                 "Incorrect final coverage position.",
             )
 
             require(
-                PipelineRunStore(conn).get_run(second_id)["status"]
-                == "SUCCEEDED",
+                PipelineRunStore(conn).get_run(second_id)["status"] == "SUCCEEDED",
                 "Second run completion was not committed.",
             )
 

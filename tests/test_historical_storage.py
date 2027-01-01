@@ -2,7 +2,6 @@
 
 import copy
 import unittest
-
 from pathlib import Path
 
 from src.operations.historical_storage import (
@@ -12,7 +11,6 @@ from src.operations.historical_storage import (
 
 
 class TestHistoricalStorage(unittest.TestCase):
-
     def setUp(self):
 
         self.plan = {
@@ -36,18 +34,14 @@ class TestHistoricalStorage(unittest.TestCase):
 
         self.registered = [
             {
-                "artifact_uri": Path(
-                    "/tmp/fixture/records.json"
-                ).as_uri(),
+                "artifact_uri": Path("/tmp/fixture/records.json").as_uri(),
                 "artifact_type": "RAW_DATA",
                 "sha256_checksum": "a" * 64,
                 "size_bytes": 100,
                 "record_count": 24,
             },
             {
-                "artifact_uri": Path(
-                    "/tmp/fixture/manifest.json"
-                ).as_uri(),
+                "artifact_uri": Path("/tmp/fixture/manifest.json").as_uri(),
                 "artifact_type": "RAW_MANIFEST",
                 "sha256_checksum": "b" * 64,
                 "size_bytes": 50,
@@ -78,7 +72,6 @@ class TestHistoricalStorage(unittest.TestCase):
     def test_unregistered_file_rejected(self):
 
         with self.assertRaises(RuntimeError):
-
             reconcile_registered_inventory(
                 self.plan,
                 self.registered[:1],
@@ -86,14 +79,11 @@ class TestHistoricalStorage(unittest.TestCase):
 
     def test_checksum_mismatch_rejected(self):
 
-        registered = copy.deepcopy(
-            self.registered
-        )
+        registered = copy.deepcopy(self.registered)
 
         registered[0]["sha256_checksum"] = "c" * 64
 
         with self.assertRaises(RuntimeError):
-
             reconcile_registered_inventory(
                 self.plan,
                 registered,
@@ -101,14 +91,11 @@ class TestHistoricalStorage(unittest.TestCase):
 
     def test_record_count_mismatch_rejected(self):
 
-        registered = copy.deepcopy(
-            self.registered
-        )
+        registered = copy.deepcopy(self.registered)
 
         registered[0]["record_count"] = 48
 
         with self.assertRaises(RuntimeError):
-
             reconcile_registered_inventory(
                 self.plan,
                 registered,
@@ -129,7 +116,6 @@ class TestHistoricalStorage(unittest.TestCase):
         self.result["verified"] = 1
 
         with self.assertRaises(RuntimeError):
-
             validate_storage_summary(
                 self.plan,
                 self.result,
@@ -141,7 +127,6 @@ class TestHistoricalStorage(unittest.TestCase):
         self.result["byte_count"] = 999
 
         with self.assertRaises(RuntimeError):
-
             validate_storage_summary(
                 self.plan,
                 self.result,
@@ -164,5 +149,4 @@ class TestHistoricalStorage(unittest.TestCase):
 
 
 if __name__ == "__main__":
-
     unittest.main()

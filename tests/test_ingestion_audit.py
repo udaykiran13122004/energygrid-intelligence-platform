@@ -1,38 +1,29 @@
 import io
-import os
 import json
+import os
 import tempfile
 import unittest
-
-from pathlib import Path
 from contextlib import redirect_stdout
-from unittest.mock import patch, Mock
+from pathlib import Path
+from unittest.mock import Mock, patch
 
 from src.ingestion import audit
 
 
 class IngestionAuditTests(unittest.TestCase):
-
     def setUp(self):
 
-        directory = self.enterContext(
-            tempfile.TemporaryDirectory()
-        )
+        directory = self.enterContext(tempfile.TemporaryDirectory())
 
         self.root = Path(directory)
 
         (self.root / "audit").mkdir()
 
         self.enterContext(
-            patch.dict(
-                os.environ,
-                {"ENERGYGRID_DATA_ROOT": str(self.root)}
-            )
+            patch.dict(os.environ, {"ENERGYGRID_DATA_ROOT": str(self.root)})
         )
 
-        self.directory = (
-            self.root / "audit" / "ingestion"
-        )
+        self.directory = self.root / "audit" / "ingestion"
 
         self.result = {
             "publication_status": "CREATED",
@@ -43,16 +34,14 @@ class IngestionAuditTests(unittest.TestCase):
             "coverage": {
                 "coverage_status": "COMPLETE",
                 "coverage_pct": 100.0,
-                "missing_observations": 0
-            }
+                "missing_observations": 0,
+            },
         }
 
     def run_ingestion(self):
 
         return audit.run_audited(
-            "eia_region_data",
-            {"purpose": "synthetic_test"},
-            lambda: self.result
+            "eia_region_data", {"purpose": "synthetic_test"}, lambda: self.result
         )
 
     def test_successful_audit_report(self):
@@ -67,15 +56,9 @@ class IngestionAuditTests(unittest.TestCase):
 
         self.assertIsNone(report["error_type"])
 
-        self.assertEqual(
-            report["result"]["record_count"],
-            1344
-        )
+        self.assertEqual(report["result"]["record_count"], 1344)
 
-        self.assertGreaterEqual(
-            report["duration_seconds"],
-            0
-        )
+        self.assertGreaterEqual(report["duration_seconds"], 0)
 
     def test_repeat_execution_unique_audit(self):
 
@@ -91,20 +74,11 @@ class IngestionAuditTests(unittest.TestCase):
 
         second = json.loads(second_path.read_text())
 
-        self.assertEqual(
-            first["result"]["publication_status"],
-            "CREATED"
-        )
+        self.assertEqual(first["result"]["publication_status"], "CREATED")
 
-        self.assertEqual(
-            second["result"]["publication_status"],
-            "REUSED"
-        )
+        self.assertEqual(second["result"]["publication_status"], "REUSED")
 
-        self.assertNotEqual(
-            first["run_id"],
-            second["run_id"]
-        )
+        self.assertNotEqual(first["run_id"], second["run_id"])
 
     def test_failed_execution_sanitized(self):
 
@@ -112,23 +86,14 @@ class IngestionAuditTests(unittest.TestCase):
 
         def fail():
 
-            raise RuntimeError(
-                "Controlled exception: " + secret
+            raise RuntimeError("Controlled exception: " + secret)
+
+        with redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError):
+            audit.run_audited(
+                "eia_region_data", {"purpose": "controlled_failure"}, fail
             )
 
-        with redirect_stdout(io.StringIO()):
-
-            with self.assertRaises(RuntimeError):
-
-                audit.run_audited(
-                    "eia_region_data",
-                    {"purpose": "controlled_failure"},
-                    fail
-                )
-
-        reports = list(
-            self.directory.glob("run-*.json")
-        )
+        reports = list(self.directory.glob("run-*.json"))
 
         self.assertEqual(len(reports), 1)
 
@@ -138,10 +103,7 @@ class IngestionAuditTests(unittest.TestCase):
 
         self.assertEqual(report["status"], "FAILED")
 
-        self.assertEqual(
-            report["error_type"],
-            "RuntimeError"
-        )
+        self.assertEqual(report["error_type"], "RuntimeError")
 
         self.assertIsNone(report["result"])
 
@@ -149,37 +111,24 @@ class IngestionAuditTests(unittest.TestCase):
 
     def test_audit_write_failure_cleanup(self):
 
-        with patch.object(
-            audit.os,
-            "rename",
-            side_effect=OSError(
-                "Controlled filesystem failure"
-            )
+        with (
+            patch.object(
+                audit.os, "rename", side_effect=OSError("Controlled filesystem failure")
+            ),
+            self.assertRaises(OSError),
         ):
+            self.run_ingestion()
 
-            with self.assertRaises(OSError):
+        self.assertFalse(list(self.directory.glob("*.tmp")))
 
-                self.run_ingestion()
-
-        self.assertFalse(
-            list(self.directory.glob("*.tmp"))
-        )
-
-        self.assertFalse(
-            list(self.directory.glob("run-*.json"))
-        )
+        self.assertFalse(list(self.directory.glob("run-*.json")))
 
     def test_unsupported_operation_rejected(self):
 
         execute = Mock()
 
         with self.assertRaises(ValueError):
-
-            audit.run_audited(
-                "unknown",
-                {},
-                execute
-            )
+            audit.run_audited("unknown", {}, execute)
 
         execute.assert_not_called()
 
@@ -195,49 +144,35 @@ class IngestionAuditTests(unittest.TestCase):
                 "record_count": 211,
                 "coverage_pct": 100.0,
                 "missing_hours": 0,
-                "duplicate_timestamps": 0
-            }
+                "duplicate_timestamps": 0,
+            },
         }
 
         _, path = audit.run_audited(
-            "iem_weather",
-            {"station": "LAX"},
-            lambda: weather_result
+            "iem_weather", {"station": "LAX"}, lambda: weather_result
         )
 
         report = json.loads(path.read_text())
 
-        self.assertEqual(
-            report["result"]["station"],
-            "LAX"
-        )
+        self.assertEqual(report["result"]["station"], "LAX")
 
-        self.assertEqual(
-            report["result"]["record_count"],
-            211
-        )
+        self.assertEqual(report["result"]["record_count"], 211)
 
     def test_execution_and_coverage_status_are_distinct(self):
 
         self.result["coverage"] = {
             "coverage_status": "INCOMPLETE",
             "coverage_pct": 99.0,
-            "missing_observations": 1
+            "missing_observations": 1,
         }
 
         _, path = self.run_ingestion()
 
         report = json.loads(path.read_text())
 
-        self.assertEqual(
-            report["status"],
-            "SUCCEEDED"
-        )
+        self.assertEqual(report["status"], "SUCCEEDED")
 
-        self.assertEqual(
-            report["result"]["coverage_status"],
-            "INCOMPLETE"
-        )
+        self.assertEqual(report["result"]["coverage_status"], "INCOMPLETE")
 
 
 if __name__ == "__main__":

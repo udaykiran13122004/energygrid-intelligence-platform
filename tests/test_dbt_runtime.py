@@ -3,21 +3,19 @@
 import json
 import tempfile
 import unittest
-
 from pathlib import Path
 from uuid import uuid4
 
 from src.operations.dbt_runtime import (
     DEFAULT_TRANSFER_RUN_ID,
     DbtExecutionError,
+    validate_build_artifacts,
     validate_transfer_id,
     validate_transfer_output,
-    validate_build_artifacts,
 )
 
 
 class TestDbtRuntime(unittest.TestCase):
-
     def setUp(self):
 
         self.temp = tempfile.TemporaryDirectory()
@@ -79,7 +77,6 @@ class TestDbtRuntime(unittest.TestCase):
             ("manifest.json", self.manifest),
             ("run_results.json", self.results),
         ):
-
             (self.target / name).write_text(
                 json.dumps(data),
                 encoding="utf-8",
@@ -108,9 +105,7 @@ class TestDbtRuntime(unittest.TestCase):
             encoding="utf-8",
         )
 
-        metrics = validate_transfer_output(
-            self.root, self.transfer_id
-        )
+        metrics = validate_transfer_output(self.root, self.transfer_id)
 
         self.assertEqual(metrics["records"], 10285330)
 
@@ -122,18 +117,13 @@ class TestDbtRuntime(unittest.TestCase):
         )
 
         with self.assertRaises(DbtExecutionError):
-
-            validate_transfer_output(
-                self.root, self.transfer_id
-            )
+            validate_transfer_output(self.root, self.transfer_id)
 
     def test_successful_build(self):
 
         self.write_artifacts()
 
-        summary = validate_build_artifacts(
-            self.root, self.transfer_id
-        )
+        summary = validate_build_artifacts(self.root, self.transfer_id)
 
         self.assertEqual(summary["total_operations"], 2)
         self.assertEqual(summary["status_counts"]["pass"], 1)
@@ -145,10 +135,7 @@ class TestDbtRuntime(unittest.TestCase):
         self.write_artifacts()
 
         with self.assertRaises(DbtExecutionError):
-
-            validate_build_artifacts(
-                self.root, self.transfer_id
-            )
+            validate_build_artifacts(self.root, self.transfer_id)
 
     def test_missing_execution_result(self):
 
@@ -157,52 +144,34 @@ class TestDbtRuntime(unittest.TestCase):
         self.write_artifacts()
 
         with self.assertRaises(DbtExecutionError):
-
-            validate_build_artifacts(
-                self.root, self.transfer_id
-            )
+            validate_build_artifacts(self.root, self.transfer_id)
 
     def test_duplicate_execution_result(self):
 
-        self.results["results"].append(
-            self.results["results"][0].copy()
-        )
+        self.results["results"].append(self.results["results"][0].copy())
 
         self.write_artifacts()
 
         with self.assertRaises(DbtExecutionError):
-
-            validate_build_artifacts(
-                self.root, self.transfer_id
-            )
+            validate_build_artifacts(self.root, self.transfer_id)
 
     def test_invocation_mismatch(self):
 
-        self.results["metadata"]["invocation_id"] = str(
-            uuid4()
-        )
+        self.results["metadata"]["invocation_id"] = str(uuid4())
 
         self.write_artifacts()
 
         with self.assertRaises(DbtExecutionError):
-
-            validate_build_artifacts(
-                self.root, self.transfer_id
-            )
+            validate_build_artifacts(self.root, self.transfer_id)
 
     def test_transfer_mismatch(self):
 
-        self.results["args"]["vars"]["transfer_run_id"] = (
-            "a" * 32
-        )
+        self.results["args"]["vars"]["transfer_run_id"] = "a" * 32
 
         self.write_artifacts()
 
         with self.assertRaises(DbtExecutionError):
-
-            validate_build_artifacts(
-                self.root, self.transfer_id
-            )
+            validate_build_artifacts(self.root, self.transfer_id)
 
     def test_skipped_operation(self):
 
@@ -211,10 +180,7 @@ class TestDbtRuntime(unittest.TestCase):
         self.write_artifacts()
 
         with self.assertRaises(DbtExecutionError):
-
-            validate_build_artifacts(
-                self.root, self.transfer_id
-            )
+            validate_build_artifacts(self.root, self.transfer_id)
 
 
 if __name__ == "__main__":

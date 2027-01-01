@@ -1,18 +1,15 @@
 """Data freshness and completeness measurements."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 
 
 def utc_datetime(value, field):
 
-    if (
-        not isinstance(value, datetime)
-        or value.utcoffset() is None
-    ):
+    if not isinstance(value, datetime) or value.utcoffset() is None:
         raise ValueError(f"{field} requires a timezone-aware datetime.")
 
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
 def freshness_lag_seconds(
@@ -20,28 +17,21 @@ def freshness_lag_seconds(
     reference_time,
 ):
 
-    reference_time = utc_datetime(
-        reference_time, "reference_time"
-    )
+    reference_time = utc_datetime(reference_time, "reference_time")
 
     if latest_observation is None:
         return None
 
-    latest_observation = utc_datetime(
-        latest_observation, "latest_observation"
-    )
+    latest_observation = utc_datetime(latest_observation, "latest_observation")
 
     delta = reference_time - latest_observation
 
     if delta.days < 0:
-        raise ValueError(
-            "Latest observation exceeds its reference time."
-        )
+        raise ValueError("Latest observation exceeds its reference time.")
 
-    return (
-        Decimal(delta.days * 86400 + delta.seconds)
-        + Decimal(delta.microseconds) / Decimal(1000000)
-    )
+    return Decimal(delta.days * 86400 + delta.seconds) + Decimal(
+        delta.microseconds
+    ) / Decimal(1000000)
 
 
 def validate_count(value, field):
@@ -54,38 +44,26 @@ def validate_count(value, field):
 
 def record_count_difference(expected, observed):
 
-    expected = validate_count(
-        expected, "expected record count"
-    )
+    expected = validate_count(expected, "expected record count")
 
     if observed is None:
         return None
 
-    observed = validate_count(
-        observed, "observed record count"
-    )
+    observed = validate_count(observed, "observed record count")
 
     return abs(expected - observed)
 
 
 def record_count_ratio_pct(expected, observed):
 
-    expected = validate_count(
-        expected, "expected record count"
-    )
+    expected = validate_count(expected, "expected record count")
 
     if observed is None:
         return None
 
-    observed = validate_count(
-        observed, "observed record count"
-    )
+    observed = validate_count(observed, "observed record count")
 
     if expected == 0:
         return None
 
-    return (
-        Decimal(observed)
-        / Decimal(expected)
-        * Decimal(100)
-    )
+    return Decimal(observed) / Decimal(expected) * Decimal(100)

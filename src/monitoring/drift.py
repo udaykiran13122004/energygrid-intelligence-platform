@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-
 from decimal import Decimal
 
 from src.monitoring.measurements import validate_count
@@ -18,8 +17,7 @@ def median_volume(history, minimum_samples=3):
         raise ValueError("History must be a list or tuple.")
 
     values = sorted(
-        Decimal(validate_count(item, "historical volume"))
-        for item in history
+        Decimal(validate_count(item, "historical volume")) for item in history
     )
 
     if len(values) < minimum_samples:
@@ -30,9 +28,7 @@ def median_volume(history, minimum_samples=3):
     if len(values) % 2:
         return values[middle]
 
-    return (
-        values[middle - 1] + values[middle]
-    ) / Decimal(2)
+    return (values[middle - 1] + values[middle]) / Decimal(2)
 
 
 def volume_deviation_pct(
@@ -41,25 +37,17 @@ def volume_deviation_pct(
     minimum_samples=3,
 ):
 
-    baseline = median_volume(
-        history, minimum_samples
-    )
+    baseline = median_volume(history, minimum_samples)
 
     if observed is None:
         return None
 
-    observed = Decimal(
-        validate_count(observed, "observed volume")
-    )
+    observed = Decimal(validate_count(observed, "observed volume"))
 
     if baseline is None or baseline == 0:
         return None
 
-    return (
-        abs(observed - baseline)
-        / baseline
-        * Decimal(100)
-    )
+    return abs(observed - baseline) / baseline * Decimal(100)
 
 
 def volume_absolute_difference(
@@ -68,16 +56,12 @@ def volume_absolute_difference(
     minimum_samples=3,
 ):
 
-    baseline = median_volume(
-        history, minimum_samples
-    )
+    baseline = median_volume(history, minimum_samples)
 
     if observed is None:
         return None
 
-    observed = Decimal(
-        validate_count(observed, "observed volume")
-    )
+    observed = Decimal(validate_count(observed, "observed volume"))
 
     if baseline is None:
         return None
@@ -94,22 +78,16 @@ def normalize_schema(columns):
     seen = set()
 
     for column in columns:
-
-        if (
-            not isinstance(column, dict)
-            or set(column) != {
-                "name", "data_type", "nullable"
-            }
-        ):
+        if not isinstance(column, dict) or set(column) != {
+            "name",
+            "data_type",
+            "nullable",
+        }:
             raise ValueError("Invalid column definition.")
 
-        name = require_text(
-            column["name"], "column name"
-        )
+        name = require_text(column["name"], "column name")
 
-        data_type = require_text(
-            column["data_type"], "data type"
-        ).upper()
+        data_type = require_text(column["data_type"], "data type").upper()
 
         data_type = " ".join(data_type.split())
 
@@ -121,11 +99,13 @@ def normalize_schema(columns):
 
         seen.add(name)
 
-        normalized.append({
-            "name": name,
-            "data_type": data_type,
-            "nullable": column["nullable"],
-        })
+        normalized.append(
+            {
+                "name": name,
+                "data_type": data_type,
+                "nullable": column["nullable"],
+            }
+        )
 
     return normalized
 
@@ -177,38 +157,29 @@ def detect_schema_drift(
     nullability_changes = []
 
     for name in common:
-
         if left[name]["data_type"] != right[name]["data_type"]:
-
-            type_changes.append({
-                "column": name,
-                "expected": left[name]["data_type"],
-                "observed": right[name]["data_type"],
-            })
+            type_changes.append(
+                {
+                    "column": name,
+                    "expected": left[name]["data_type"],
+                    "observed": right[name]["data_type"],
+                }
+            )
 
         if left[name]["nullable"] != right[name]["nullable"]:
+            nullability_changes.append(
+                {
+                    "column": name,
+                    "expected": left[name]["nullable"],
+                    "observed": right[name]["nullable"],
+                }
+            )
 
-            nullability_changes.append({
-                "column": name,
-                "expected": left[name]["nullable"],
-                "observed": right[name]["nullable"],
-            })
+    left_order = [column["name"] for column in expected if column["name"] in right]
 
-    left_order = [
-        column["name"]
-        for column in expected
-        if column["name"] in right
-    ]
+    right_order = [column["name"] for column in observed if column["name"] in left]
 
-    right_order = [
-        column["name"]
-        for column in observed
-        if column["name"] in left
-    ]
-
-    order_changed = (
-        order_sensitive and left_order != right_order
-    )
+    order_changed = order_sensitive and left_order != right_order
 
     difference_count = (
         len(missing)

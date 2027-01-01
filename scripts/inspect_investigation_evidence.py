@@ -31,7 +31,6 @@ def main():
     print("===== INVESTIGATION EVIDENCE =====")
 
     for item in evidence:
-
         print(
             json.dumps(
                 item.model_context(),

@@ -3,18 +3,14 @@
 import json
 import re
 import subprocess
-
 from collections import Counter
 from pathlib import Path
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 DBT_WRAPPER = PROJECT_ROOT / "infra/dbt/dbt.sh"
 
-DEFAULT_TRANSFER_RUN_ID = (
-    "7f1f9758b5f2473ca577c0727bf23eb2"
-)
+DEFAULT_TRANSFER_RUN_ID = "7f1f9758b5f2473ca577c0727bf23eb2"
 
 TRANSFER_PATTERN = re.compile(
     r"TRANSFER VALIDATION PASSED"
@@ -31,11 +27,8 @@ class DbtExecutionError(RuntimeError):
 
 def validate_transfer_id(transfer_run_id):
 
-    if (
-        not isinstance(transfer_run_id, str)
-        or not re.fullmatch(
-            r"[0-9a-f]{32}", transfer_run_id
-        )
+    if not isinstance(transfer_run_id, str) or not re.fullmatch(
+        r"[0-9a-f]{32}", transfer_run_id
     ):
         raise ValueError("Invalid transfer run identifier.")
 
@@ -71,29 +64,29 @@ def execute_dbt(stage, transfer_run_id, directory):
     command = [
         str(DBT_WRAPPER),
         *stages[stage],
-        "--target", "dev",
+        "--target",
+        "dev",
         "--no-partial-parse",
-        "--target-path", str(directory / "target"),
-        "--log-path", str(directory / "logs"),
-        "--vars", json.dumps({
-            "transfer_run_id": transfer_run_id,
-        }),
+        "--target-path",
+        str(directory / "target"),
+        "--log-path",
+        str(directory / "logs"),
+        "--vars",
+        json.dumps(
+            {
+                "transfer_run_id": transfer_run_id,
+            }
+        ),
     ]
 
-    timeout = (
-        180 if stage == "validate_transfer" else 900
-    )
+    timeout = 180 if stage == "validate_transfer" else 900
 
     print(f"Starting dbt stage: {stage}", flush=True)
 
-    with console_path.open(
-        "x", encoding="utf-8"
-    ) as output:
-
+    with console_path.open("x", encoding="utf-8") as output:
         console_path.chmod(0o600)
 
         try:
-
             completed = subprocess.run(
                 command,
                 cwd=PROJECT_ROOT,
@@ -105,16 +98,11 @@ def execute_dbt(stage, transfer_run_id, directory):
             )
 
         except subprocess.TimeoutExpired:
-
-            raise DbtExecutionError(
-                f"dbt stage timed out: {stage}"
-            ) from None
+            raise DbtExecutionError(f"dbt stage timed out: {stage}") from None
 
     if completed.returncode != 0:
-
         raise DbtExecutionError(
-            f"dbt stage failed: {stage}; "
-            f"exit code: {completed.returncode}"
+            f"dbt stage failed: {stage}; exit code: {completed.returncode}"
         )
 
     print(f"PASSED: dbt stage {stage}", flush=True)
@@ -128,15 +116,10 @@ def validate_transfer_output(directory, transfer_run_id):
 
     path = Path(directory) / "console.log"
 
-    matches = TRANSFER_PATTERN.findall(
-        path.read_text(encoding="utf-8")
-    )
+    matches = TRANSFER_PATTERN.findall(path.read_text(encoding="utf-8"))
 
     if len(matches) != 1:
-
-        raise DbtExecutionError(
-            "Expected exactly one transfer validation result."
-        )
+        raise DbtExecutionError("Expected exactly one transfer validation result.")
 
     actual_id, datasets, files, records = matches[0]
 
@@ -147,20 +130,10 @@ def validate_transfer_output(directory, transfer_run_id):
     }
 
     if actual_id != transfer_run_id:
+        raise DbtExecutionError("Transfer run identifier mismatch.")
 
-        raise DbtExecutionError(
-            "Transfer run identifier mismatch."
-        )
-
-    if (
-        metrics["datasets"] != 4
-        or metrics["files"] <= 0
-        or metrics["records"] <= 0
-    ):
-
-        raise DbtExecutionError(
-            "Invalid transfer reconciliation metrics."
-        )
+    if metrics["datasets"] != 4 or metrics["files"] <= 0 or metrics["records"] <= 0:
+        raise DbtExecutionError("Invalid transfer reconciliation metrics.")
 
     return metrics
 
@@ -168,14 +141,9 @@ def validate_transfer_output(directory, transfer_run_id):
 def read_json_artifact(path):
 
     if not path.is_file() or path.is_symlink():
+        raise DbtExecutionError(f"Missing or invalid artifact: {path.name}")
 
-        raise DbtExecutionError(
-            f"Missing or invalid artifact: {path.name}"
-        )
-
-    return json.loads(
-        path.read_text(encoding="utf-8")
-    )
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def validate_build_artifacts(directory, transfer_run_id):
@@ -184,27 +152,16 @@ def validate_build_artifacts(directory, transfer_run_id):
 
     target = Path(directory) / "target"
 
-    manifest = read_json_artifact(
-        target / "manifest.json"
-    )
+    manifest = read_json_artifact(target / "manifest.json")
 
-    results = read_json_artifact(
-        target / "run_results.json"
-    )
+    results = read_json_artifact(target / "run_results.json")
 
-    manifest_id = manifest["metadata"].get(
-        "invocation_id"
-    )
+    manifest_id = manifest["metadata"].get("invocation_id")
 
-    results_id = results["metadata"].get(
-        "invocation_id"
-    )
+    results_id = results["metadata"].get("invocation_id")
 
     if not manifest_id or manifest_id != results_id:
-
-        raise DbtExecutionError(
-            "Artifact invocation identity mismatch."
-        )
+        raise DbtExecutionError("Artifact invocation identity mismatch.")
 
     arguments = results.get("args", {})
 
@@ -215,23 +172,16 @@ def validate_build_artifacts(directory, transfer_run_id):
 
     if (
         not isinstance(variables, dict)
-        or variables.get("transfer_run_id")
-        != transfer_run_id
+        or variables.get("transfer_run_id") != transfer_run_id
     ):
-
-        raise DbtExecutionError(
-            "Build transfer identifier mismatch."
-        )
+        raise DbtExecutionError("Build transfer identifier mismatch.")
 
     expected = {}
 
     for unique_id, node in manifest["nodes"].items():
-
         resource = node["resource_type"]
 
-        if resource not in {
-            "model", "snapshot", "seed", "test"
-        }:
+        if resource not in {"model", "snapshot", "seed", "test"}:
             continue
 
         config = node.get("config", {})
@@ -244,63 +194,37 @@ def validate_build_artifacts(directory, transfer_run_id):
 
         expected[unique_id] = resource
 
-    for unique_id, node in manifest.get(
-        "unit_tests", {}
-    ).items():
-
+    for unique_id, node in manifest.get("unit_tests", {}).items():
         if node.get("config", {}).get("enabled", True):
-
             expected[unique_id] = "unit_test"
 
     expected_counts = Counter(expected.values())
 
-    if (
-        expected_counts["model"] == 0
-        or expected_counts["test"] == 0
-    ):
-
-        raise DbtExecutionError(
-            "Expected models and tests are missing."
-        )
+    if expected_counts["model"] == 0 or expected_counts["test"] == 0:
+        raise DbtExecutionError("Expected models and tests are missing.")
 
     executed = results.get("results", [])
 
-    executed_ids = [
-        item["unique_id"]
-        for item in executed
-    ]
+    executed_ids = [item["unique_id"] for item in executed]
 
     if len(executed_ids) != len(set(executed_ids)):
-
-        raise DbtExecutionError(
-            "Duplicate dbt execution results."
-        )
+        raise DbtExecutionError("Duplicate dbt execution results.")
 
     if set(executed_ids) != set(expected):
-
-        raise DbtExecutionError(
-            "Manifest and execution coverage mismatch."
-        )
+        raise DbtExecutionError("Manifest and execution coverage mismatch.")
 
     status_counts = Counter()
 
     for item in executed:
-
         resource = expected[item["unique_id"]]
 
         status = item["status"]
 
-        required_status = (
-            "pass"
-            if resource in {"test", "unit_test"}
-            else "success"
-        )
+        required_status = "pass" if resource in {"test", "unit_test"} else "success"
 
         if status != required_status:
-
             raise DbtExecutionError(
-                f"Unsuccessful dbt operation: "
-                f"{item['unique_id']} ({status})"
+                f"Unsuccessful dbt operation: {item['unique_id']} ({status})"
             )
 
         status_counts[status] += 1

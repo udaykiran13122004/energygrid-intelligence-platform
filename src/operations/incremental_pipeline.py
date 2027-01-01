@@ -2,43 +2,33 @@
 
 import argparse
 
-from src.settings import load_config
-
+from src.operations.completion import RunCompletionStore
 from src.operations.config import OpsDatabaseConfig
 from src.operations.db import OpsDatabase
-from src.operations.runs import PipelineRunStore
-from src.operations.completion import RunCompletionStore
-from src.operations.orchestration import TrackedPipeline
-
-from src.operations.incremental_contract import (
-    PIPELINE_KEY,
-    parse_day,
-)
-
-from src.operations.incremental_watermark import (
-    IncrementalWatermarkStore,
-)
-
 from src.operations.historical_context import (
     historical_run_context,
 )
-
-from src.operations.historical_tasks import (
-    extract_and_register,
-)
-
-
 from src.operations.historical_storage import (
     synchronize_historical,
     verify_historical_storage,
 )
-
+from src.operations.historical_tasks import (
+    extract_and_register,
+)
+from src.operations.incremental_contract import (
+    PIPELINE_KEY,
+    parse_day,
+)
+from src.operations.incremental_watermark import (
+    IncrementalWatermarkStore,
+)
+from src.operations.orchestration import TrackedPipeline
+from src.operations.runs import PipelineRunStore
+from src.settings import load_config
 
 PIPELINE_NAME = "EnergyGrid Incremental Pipeline"
 
-PIPELINE_DESCRIPTION = (
-    "Checkpoint-driven daily incremental data processing."
-)
+PIPELINE_DESCRIPTION = "Checkpoint-driven daily incremental data processing."
 
 
 def plan_metadata(plan):
@@ -54,7 +44,6 @@ def plan_metadata(plan):
 def validate_run_plan(run, plan):
 
     if run["pipeline_key"] != PIPELINE_KEY:
-
         raise RuntimeError("Incorrect incremental pipeline.")
 
     if (
@@ -62,10 +51,7 @@ def validate_run_plan(run, plan):
         or run["logical_window_end"] != plan.batch.window_end
         or run["metadata"] != plan_metadata(plan)
     ):
-
-        raise RuntimeError(
-            "Registered incremental execution plan mismatch."
-        )
+        raise RuntimeError("Registered incremental execution plan mismatch.")
 
 
 def resolve_plan(conn, available_end):
@@ -76,10 +62,7 @@ def resolve_plan(conn, available_end):
     maximum = config["end_date_exclusive"]
 
     if parse_day(available_end) > parse_day(maximum):
-
-        raise ValueError(
-            "Requested boundary exceeds configured history."
-        )
+        raise ValueError("Requested boundary exceeds configured history.")
 
     return IncrementalWatermarkStore(conn).plan(
         bootstrap_start=bootstrap,
@@ -108,7 +91,6 @@ def find_run(conn, external_run_id):
 def initialize(db, external_run_id, available_end):
 
     with db.transaction() as conn:
-
         conn.execute(
             """
             SELECT pg_advisory_xact_lock(
@@ -121,10 +103,7 @@ def initialize(db, external_run_id, available_end):
         plan = resolve_plan(conn, available_end)
 
         if plan is None:
-
-            raise RuntimeError(
-                "No incremental window available."
-            )
+            raise RuntimeError("No incremental window available.")
 
         runs = PipelineRunStore(conn)
 
@@ -137,14 +116,10 @@ def initialize(db, external_run_id, available_end):
         existing = find_run(conn, external_run_id)
 
         if existing is not None:
-
             validate_run_plan(existing, plan)
 
             if existing["status"] != "RUNNING":
-
-                raise RuntimeError(
-                    "Existing run is not active."
-                )
+                raise RuntimeError("Existing run is not active.")
 
             return existing["run_id"]
 
@@ -159,10 +134,7 @@ def initialize(db, external_run_id, available_end):
         ).fetchone()["total"]
 
         if active:
-
-            raise RuntimeError(
-                "Another incremental execution is active."
-            )
+            raise RuntimeError("Another incremental execution is active.")
 
         run, created = runs.create_run(
             pipeline_key=PIPELINE_KEY,
@@ -175,10 +147,7 @@ def initialize(db, external_run_id, available_end):
         )
 
         if not created:
-
-            raise RuntimeError(
-                "Unexpected incremental run conflict."
-            )
+            raise RuntimeError("Unexpected incremental run conflict.")
 
         runs.start_run(run["run_id"])
 
@@ -200,24 +169,17 @@ def extract(
 ):
 
     with db.transaction() as conn:
-
         plan = resolve_plan(conn, available_end)
 
         run = find_run(conn, external_run_id)
 
         if run is None or plan is None:
-
-            raise RuntimeError(
-                "Incremental execution not initialized."
-            )
+            raise RuntimeError("Incremental execution not initialized.")
 
         validate_run_plan(run, plan)
 
         if run["status"] != "RUNNING":
-
-            raise RuntimeError(
-                "Incremental run is not active."
-            )
+            raise RuntimeError("Incremental run is not active.")
 
         run_id = run["run_id"]
 
@@ -230,7 +192,6 @@ def extract(
             plan.batch.start.isoformat(),
             plan.batch.end.isoformat(),
         ) as config:
-
             summary = extract_and_register(
                 db,
                 run_id,
@@ -240,30 +201,21 @@ def extract(
 
         coverage = summary["coverage"]
 
-        complete = bool(coverage) and all(
-            value == 100
-            for value in coverage.values()
-        )
+        complete = bool(coverage) and all(value == 100 for value in coverage.values())
 
         with db.transaction() as conn:
-
             RunCompletionStore(conn).record_quality_check(
                 run_id=run_id,
                 check_key="incremental_source_coverage",
                 result="PASSED" if complete else "FAILED",
                 severity="ERROR",
                 attempt_number=attempt_number,
-                expected_value={
-                    key: 100 for key in coverage
-                },
+                expected_value={key: 100 for key in coverage},
                 observed_value=coverage,
             )
 
         if not complete:
-
-            raise RuntimeError(
-                "Incremental source coverage is incomplete."
-            )
+            raise RuntimeError("Incremental source coverage is incomplete.")
 
     executed = pipeline.execute_task(
         run_id=run_id,
@@ -274,7 +226,8 @@ def extract(
 
     print(
         "Extraction executed:"
-        if executed else "Previously completed extraction preserved:",
+        if executed
+        else "Previously completed extraction preserved:",
         run_id,
     )
 
@@ -313,7 +266,6 @@ def execute_storage_stage(
     }
 
     if operation not in stages:
-
         raise ValueError("Unsupported storage operation.")
 
     (
@@ -324,24 +276,17 @@ def execute_storage_stage(
     ) = stages[operation]
 
     with db.transaction() as conn:
-
         plan = resolve_plan(conn, available_end)
 
         run = find_run(conn, external_run_id)
 
         if run is None or plan is None:
-
-            raise RuntimeError(
-                "Incremental execution not initialized."
-            )
+            raise RuntimeError("Incremental execution not initialized.")
 
         validate_run_plan(run, plan)
 
         if run["status"] != "RUNNING":
-
-            raise RuntimeError(
-                "Incremental run is not active."
-            )
+            raise RuntimeError("Incremental run is not active.")
 
         run_id = run["run_id"]
 
@@ -357,19 +302,10 @@ def execute_storage_stage(
             (run_id,),
         ).fetchall()
 
-        statuses = {
-            row["task_key"]: row["status"]
-            for row in task_rows
-        }
+        statuses = {row["task_key"]: row["status"] for row in task_rows}
 
-        if any(
-            statuses.get(key) != "SUCCEEDED"
-            for key in required_tasks
-        ):
-
-            raise RuntimeError(
-                "Required storage predecessor task is incomplete."
-            )
+        if any(statuses.get(key) != "SUCCEEDED" for key in required_tasks):
+            raise RuntimeError("Required storage predecessor task is incomplete.")
 
         check_rows = conn.execute(
             """
@@ -383,19 +319,10 @@ def execute_storage_stage(
             (run_id,),
         ).fetchall()
 
-        results = {
-            row["check_key"]: row["result"]
-            for row in check_rows
-        }
+        results = {row["check_key"]: row["result"] for row in check_rows}
 
-        if any(
-            results.get(key) != "PASSED"
-            for key in required_checks
-        ):
-
-            raise RuntimeError(
-                "Required storage quality gate has not passed."
-            )
+        if any(results.get(key) != "PASSED" for key in required_checks):
+            raise RuntimeError("Required storage quality gate has not passed.")
 
     pipeline = TrackedPipeline(db)
 
@@ -406,7 +333,6 @@ def execute_storage_stage(
             plan.batch.start.isoformat(),
             plan.batch.end.isoformat(),
         ) as config:
-
             storage_action(
                 db,
                 run_id,
@@ -422,8 +348,7 @@ def execute_storage_stage(
     )
 
     print(
-        "Storage stage executed:"
-        if executed else "Storage stage already completed:",
+        "Storage stage executed:" if executed else "Storage stage already completed:",
         task_key,
     )
 
@@ -455,11 +380,9 @@ def main():
     args = parser.parse_args()
 
     if not args.external_run_id.strip():
-
         raise ValueError("Execution identifier is required.")
 
     if args.attempt_number < 1:
-
         raise ValueError("Invalid attempt number.")
 
     config = OpsDatabaseConfig.from_env()
@@ -469,10 +392,7 @@ def main():
         or config.host != "127.0.0.1"
         or config.port != 55480
     ):
-
-        raise RuntimeError(
-            "Unexpected operational database configuration."
-        )
+        raise RuntimeError("Unexpected operational database configuration.")
 
     db = OpsDatabase(config)
 
@@ -482,11 +402,9 @@ def main():
         health["database_name"] != "energygrid_ops"
         or health["database_user"] != "energygrid_ops_app"
     ):
-
         raise RuntimeError("Unexpected database identity.")
 
     if args.operation == "initialize":
-
         initialize(
             db,
             args.external_run_id,
@@ -494,7 +412,6 @@ def main():
         )
 
     elif args.operation == "extract":
-
         extract(
             db,
             args.external_run_id,
@@ -503,7 +420,6 @@ def main():
         )
 
     else:
-
         execute_storage_stage(
             db,
             args.external_run_id,
@@ -514,5 +430,4 @@ def main():
 
 
 if __name__ == "__main__":
-
     main()

@@ -3,18 +3,16 @@
 import argparse
 import hashlib
 import json
-
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from src.monitoring.snowflake_quality import (
-    read_contract,
-    build_checks,
-)
-
-from src.monitoring.store import MonitoringStore
 from src.monitoring.metrics import evaluate_measurement
+from src.monitoring.snowflake_quality import (
+    build_checks,
+    read_contract,
+)
+from src.monitoring.store import MonitoringStore
 from src.operations.db import OpsDatabase
 
 
@@ -37,15 +35,12 @@ def main():
     root = Path(__file__).resolve().parents[1]
 
     contract_file = (
-        root / "sql/snowflake/milestone_12/"
-        "02_incremental_landing_tables.sql"
+        root / "sql/snowflake/milestone_12/02_incremental_landing_tables.sql"
     )
 
     contract_content = contract_file.read_bytes()
 
-    contract_hash = hashlib.sha256(
-        contract_content
-    ).hexdigest()
+    contract_hash = hashlib.sha256(contract_content).hexdigest()
 
     checks = build_checks(
         snapshot,
@@ -55,14 +50,9 @@ def main():
     if len(checks) != 36:
         raise RuntimeError("Unexpected quality rule count.")
 
-    evidence_key = (
-        f"{snapshot['RUN_ID']}:"
-        f"{snapshot_hash}:{contract_hash}"
-    )
+    evidence_key = f"{snapshot['RUN_ID']}:{snapshot_hash}:{contract_hash}"
 
-    observed_at = datetime.fromisoformat(
-        snapshot["COLLECTED_AT"]
-    )
+    observed_at = datetime.fromisoformat(snapshot["COLLECTED_AT"])
 
     db = OpsDatabase()
 
@@ -86,11 +76,9 @@ def main():
         results = []
 
         with db.transaction() as conn:
-
             store = MonitoringStore(conn)
 
             for check in checks:
-
                 store.register_rule(
                     check["rule_key"],
                     1,
@@ -121,7 +109,6 @@ def main():
     print("===== LIVE MONITORING RESULTS =====")
 
     for result in first:
-
         row = result["evaluation"]
 
         print(
@@ -130,8 +117,7 @@ def main():
             row["observed_value"],
         )
 
-    for original, repeated in zip(first, replay):
-
+    for original, repeated in zip(first, replay, strict=True):
         if (
             original["evaluation"]["evaluation_id"]
             != repeated["evaluation"]["evaluation_id"]
@@ -140,22 +126,15 @@ def main():
         ):
             raise RuntimeError("Monitoring replay is not idempotent.")
 
-    counts = Counter(
-        result["evaluation"]["result"]
-        for result in first
-    )
+    counts = Counter(result["evaluation"]["result"] for result in first)
 
     print("\n===== PERSISTENCE SUMMARY =====")
     print("Database:", health["database_name"])
     print("Snapshot SHA256:", snapshot_hash)
     print("Contract SHA256:", contract_hash)
     print("Evaluations:", len(first))
-    print("New evaluations:", sum(
-        result["evaluation_created"] for result in first
-    ))
-    print("New metric samples:", sum(
-        result["sample_created"] for result in first
-    ))
+    print("New evaluations:", sum(result["evaluation_created"] for result in first))
+    print("New metric samples:", sum(result["sample_created"] for result in first))
 
     for status in ("PASSED", "FAILED", "UNKNOWN", "ERROR"):
         print(status + ":", counts[status])
@@ -164,9 +143,7 @@ def main():
     print("Replay new metric samples: 0")
 
     if counts["PASSED"] != len(checks):
-        raise RuntimeError(
-            "One or more monitoring rules require investigation."
-        )
+        raise RuntimeError("One or more monitoring rules require investigation.")
 
     print("FINAL STATUS: PASSED")
 

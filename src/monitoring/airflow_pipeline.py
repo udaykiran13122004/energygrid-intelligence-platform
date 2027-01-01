@@ -6,13 +6,11 @@ import json
 import os
 import subprocess
 import sys
-
 from collections import Counter
 from pathlib import Path
 
 from src.monitoring.alerts import AlertEngine
 from src.operations.db import OpsDatabase
-
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -25,9 +23,7 @@ SOURCES = (
 
 def test_database():
 
-    os.environ["ENERGYGRID_OPS_DATABASE"] = (
-        "energygrid_ops_test"
-    )
+    os.environ["ENERGYGRID_OPS_DATABASE"] = "energygrid_ops_test"
 
     db = OpsDatabase()
 
@@ -74,9 +70,7 @@ def verify_snapshot(directory):
     snapshot = directory / "snapshot.json"
     checksum = directory / "snapshot.sha256"
 
-    digest = hashlib.sha256(
-        snapshot.read_bytes()
-    ).hexdigest()
+    digest = hashlib.sha256(snapshot.read_bytes()).hexdigest()
 
     if digest != checksum.read_text().strip():
         raise RuntimeError("Monitoring snapshot checksum mismatch.")
@@ -96,7 +90,6 @@ def collect(directory):
     checksum = directory / "snapshot.sha256"
 
     if snapshot.exists() or checksum.exists():
-
         verify_snapshot(directory)
 
         print("Existing verified snapshot reused.")
@@ -109,9 +102,7 @@ def collect(directory):
         ["--output", str(snapshot)],
     )
 
-    digest = hashlib.sha256(
-        snapshot.read_bytes()
-    ).hexdigest()
+    digest = hashlib.sha256(snapshot.read_bytes()).hexdigest()
 
     with checksum.open("x") as stream:
         stream.write(digest + "\n")
@@ -127,8 +118,10 @@ def evaluate(directory):
         "scripts.evaluate_pipeline_health",
         "energygrid_ops_test",
         [
-            "--snapshot", str(snapshot),
-            "--sha256", digest,
+            "--snapshot",
+            str(snapshot),
+            "--sha256",
+            digest,
         ],
     )
 
@@ -142,7 +135,6 @@ def synchronize(directory):
     actions = Counter()
 
     with db.transaction() as conn:
-
         rows = conn.execute(
             """
             WITH latest_rules AS (
@@ -189,10 +181,7 @@ def synchronize(directory):
         engine = AlertEngine(conn)
 
         for row in rows:
-
-            outcome = engine.process_evaluation(
-                row["evaluation_id"]
-            )
+            outcome = engine.process_evaluation(row["evaluation_id"])
 
             actions[outcome["action"]] += 1
 
@@ -200,7 +189,8 @@ def synchronize(directory):
                 "Alert action:",
                 outcome["action"],
                 outcome["incident_id"],
-                "new alert:", outcome["alert_created"],
+                "new alert:",
+                outcome["alert_created"],
             )
 
     print("Alert synchronization:", dict(actions))
@@ -218,7 +208,6 @@ def summarize(directory):
     db = test_database()
 
     with db.transaction() as conn:
-
         conn.execute("SET TRANSACTION READ ONLY")
 
         rows = conn.execute(
@@ -235,10 +224,7 @@ def summarize(directory):
             ("%:" + digest,),
         ).fetchall()
 
-    counts = {
-        row["result"]: row["total"]
-        for row in rows
-    }
+    counts = {row["result"]: row["total"] for row in rows}
 
     actual = sum(counts.values())
 
@@ -253,11 +239,7 @@ def summarize(directory):
 
     print("MONITORING DAG EXECUTION: PASSED")
 
-    if (
-        counts.get("FAILED", 0)
-        or counts.get("UNKNOWN", 0)
-        or counts.get("ERROR", 0)
-    ):
+    if counts.get("FAILED", 0) or counts.get("UNKNOWN", 0) or counts.get("ERROR", 0):
         print("PIPELINE HEALTH: REVIEW REQUIRED")
 
     else:
@@ -287,9 +269,7 @@ def main():
     if not run_id:
         raise RuntimeError("Airflow run identity required.")
 
-    run_key = hashlib.sha256(
-        run_id.encode()
-    ).hexdigest()
+    run_key = hashlib.sha256(run_id.encode()).hexdigest()
 
     directory = (
         Path.home()

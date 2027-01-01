@@ -2,36 +2,28 @@
 
 import os
 import unittest
-
 from contextlib import contextmanager
 from unittest.mock import patch
 from uuid import uuid4
 
-from src.operations.db import OpsDatabase
-
-from src.operations.runs import (
-    PipelineRunStore,
-    OperationalConflictError,
-    InvalidTransitionError,
-)
-
-from src.operations.tasks import TaskAttemptStore
 from src.operations.completion import RunCompletionStore
-
+from src.operations.db import OpsDatabase
+from src.operations.incremental_completion import (
+    finalize_incremental_batch,
+)
 from src.operations.incremental_watermark import (
     IncrementalWatermarkStore,
     WatermarkPlan,
 )
-
-from src.operations.incremental_contract import plan_next_batch
-
-from src.operations.incremental_completion import (
-    finalize_incremental_batch,
+from src.operations.runs import (
+    InvalidTransitionError,
+    OperationalConflictError,
+    PipelineRunStore,
 )
+from src.operations.tasks import TaskAttemptStore
 
 
 class TransactionFixture:
-
     """Use real PostgreSQL savepoints inside a test transaction."""
 
     def __init__(self, conn):
@@ -41,7 +33,6 @@ class TransactionFixture:
     def transaction(self):
 
         with self.conn.transaction():
-
             yield self.conn
 
 
@@ -50,18 +41,11 @@ class TransactionFixture:
     "PostgreSQL integration tests require explicit activation.",
 )
 class IncrementalIntegrationTests(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
 
-        if (
-            os.environ.get("ENERGYGRID_OPS_DATABASE")
-            != "energygrid_ops_test"
-        ):
-
-            raise RuntimeError(
-                "Incremental tests require isolated test database."
-            )
+        if os.environ.get("ENERGYGRID_OPS_DATABASE") != "energygrid_ops_test":
+            raise RuntimeError("Incremental tests require isolated test database.")
 
         cls.db = OpsDatabase()
 
@@ -73,10 +57,7 @@ class IncrementalIntegrationTests(unittest.TestCase):
             or cls.db.config.host != "127.0.0.1"
             or cls.db.config.port != 55480
         ):
-
-            raise RuntimeError(
-                "Unsafe PostgreSQL integration configuration."
-            )
+            raise RuntimeError("Unsafe PostgreSQL integration configuration.")
 
     def setUp(self):
 
@@ -84,9 +65,7 @@ class IncrementalIntegrationTests(unittest.TestCase):
 
         self.addCleanup(self.verify_cleanup)
 
-        self.conn = self.enterContext(
-            self.db.transaction()
-        )
+        self.conn = self.enterContext(self.db.transaction())
 
         self.addCleanup(self.conn.rollback)
 
@@ -112,7 +91,6 @@ class IncrementalIntegrationTests(unittest.TestCase):
     def verify_cleanup(self):
 
         with self.db.transaction() as conn:
-
             row = conn.execute(
                 """
                 SELECT COUNT(*) AS total
@@ -161,7 +139,6 @@ class IncrementalIntegrationTests(unittest.TestCase):
         )
 
         if pass_quality:
-
             self.completion.record_quality_check(
                 run_id,
                 "fixture_reconciliation",
@@ -260,15 +237,12 @@ class IncrementalIntegrationTests(unittest.TestCase):
         )
 
         with self.assertRaises(InvalidTransitionError):
-
             self.finalize(run_id, plan)
 
         run = self.runs.get_run(run_id)
 
         self.assertEqual(run["status"], "RUNNING")
-        self.assertIsNone(
-            self.watermark.current_checkpoint()
-        )
+        self.assertIsNone(self.watermark.current_checkpoint())
 
     def test_stale_checkpoint_rolls_back_completion(self):
 
@@ -290,7 +264,6 @@ class IncrementalIntegrationTests(unittest.TestCase):
         run_id = self.create_run(second.batch)
 
         with self.assertRaises(OperationalConflictError):
-
             self.finalize(run_id, stale)
 
         run = self.runs.get_run(run_id)

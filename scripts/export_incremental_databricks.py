@@ -5,29 +5,21 @@ import hashlib
 import json
 import os
 import re
-
 from collections import Counter
 from pathlib import Path
-from urllib.parse import urlsplit, unquote
+from urllib.parse import unquote, urlsplit
 from uuid import UUID
 
 from src.operations.db import OpsDatabase
-
+from src.operations.historical_context import HISTORICAL_ROOT
 from src.operations.incremental_contract import PIPELINE_KEY
 
-from src.operations.historical_context import HISTORICAL_ROOT
-
-
-EXPORT_ROOT = (
-    Path.home()
-    / ".local/share/energygrid-incremental/exports"
-)
+EXPORT_ROOT = Path.home() / ".local/share/energygrid-incremental/exports"
 
 
 def require(condition, message):
 
     if not condition:
-
         raise RuntimeError(message)
 
 
@@ -61,7 +53,6 @@ def main():
     )
 
     with db.transaction() as conn:
-
         run = conn.execute(
             """
             SELECT *
@@ -90,10 +81,10 @@ def main():
         ).fetchall()
 
         require(
-            {
-                row["task_key"]: row["status"]
-                for row in tasks
-            }.get("verify_incremental_storage") == "SUCCEEDED",
+            {row["task_key"]: row["status"] for row in tasks}.get(
+                "verify_incremental_storage"
+            )
+            == "SUCCEEDED",
             "Storage verification has not succeeded.",
         )
 
@@ -108,10 +99,7 @@ def main():
             (run_id,),
         ).fetchall()
 
-        results = {
-            row["check_key"]: row["result"]
-            for row in checks
-        }
+        results = {row["check_key"]: row["result"] for row in checks}
 
         for key in (
             "historical_publication_reconciliation",
@@ -119,7 +107,6 @@ def main():
             "historical_blob_upload_integrity",
             "historical_blob_reconciliation",
         ):
-
             require(
                 results.get(key) == "PASSED",
                 f"Required quality gate missing: {key}",
@@ -151,13 +138,11 @@ def main():
         ("RAW_DATA", "BLOB_DATA"),
         ("RAW_MANIFEST", "BLOB_MANIFEST"),
     ):
-
         local = inventory(local_type)
         remote = inventory(blob_type)
 
         require(
-            sum(local.values()) == 4
-            and local == remote,
+            sum(local.values()) == 4 and local == remote,
             "Local and blob artifact inventory mismatch.",
         )
 
@@ -168,27 +153,23 @@ def main():
     total_records = 0
 
     for artifact in artifacts:
-
         if artifact["artifact_type"] not in {
             "RAW_DATA",
             "RAW_MANIFEST",
         }:
-
             continue
 
         uri = urlsplit(artifact["artifact_uri"])
 
         require(
-            uri.scheme == "file"
-            and uri.netloc in ("", "localhost"),
+            uri.scheme == "file" and uri.netloc in ("", "localhost"),
             "Invalid local artifact URI.",
         )
 
         path = Path(unquote(uri.path)).resolve()
 
         require(
-            path.is_relative_to(root)
-            and path.is_file(),
+            path.is_relative_to(root) and path.is_file(),
             "Artifact escaped run workspace.",
         )
 
@@ -203,8 +184,7 @@ def main():
         filename = artifact["artifact_key"] + path.suffix
 
         require(
-            re.fullmatch(r"[A-Za-z0-9_.-]+", filename)
-            is not None,
+            re.fullmatch(r"[A-Za-z0-9_.-]+", filename) is not None,
             "Invalid transfer filename.",
         )
 
@@ -215,18 +195,19 @@ def main():
 
         files[filename] = content
 
-        entries.append({
-            "filename": filename,
-            "artifact_key": artifact["artifact_key"],
-            "artifact_type": artifact["artifact_type"],
-            "original_filename": path.name,
-            "record_count": artifact["record_count"],
-            "size_bytes": len(content),
-            "sha256": sha256(content),
-        })
+        entries.append(
+            {
+                "filename": filename,
+                "artifact_key": artifact["artifact_key"],
+                "artifact_type": artifact["artifact_type"],
+                "original_filename": path.name,
+                "record_count": artifact["record_count"],
+                "size_bytes": len(content),
+                "sha256": sha256(content),
+            }
+        )
 
         if artifact["artifact_type"] == "RAW_DATA":
-
             total_records += artifact["record_count"]
 
     require(len(entries) == 8, "Invalid transfer inventory.")
@@ -242,10 +223,9 @@ def main():
         "files": entries,
     }
 
-    manifest_bytes = (
-        json.dumps(manifest, indent=2, sort_keys=True)
-        + "\n"
-    ).encode("utf-8")
+    manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode(
+        "utf-8"
+    )
 
     files["transfer_manifest.json"] = manifest_bytes
 
@@ -264,20 +244,17 @@ def main():
     )
 
     if destination.exists():
-
         require(
             destination.is_dir(),
             "Invalid export destination.",
         )
 
         require(
-            {path.name for path in destination.iterdir()}
-            == set(files),
+            {path.name for path in destination.iterdir()} == set(files),
             "Existing export inventory differs.",
         )
 
         for filename, content in files.items():
-
             existing = destination / filename
 
             require(
@@ -290,13 +267,10 @@ def main():
         print("PASSED: Existing export safely reused")
 
     else:
-
         destination.mkdir(mode=0o700)
 
         for filename, content in files.items():
-
             with (destination / filename).open("xb") as file:
-
                 file.write(content)
 
         print("PASSED: New transfer bundle created")
@@ -313,12 +287,10 @@ def main():
     print("\n===== FILE INVENTORY =====")
 
     for filename in sorted(files):
-
         print(filename, len(files[filename]), "bytes")
 
     print("\nFINAL STATUS: PASSED")
 
 
 if __name__ == "__main__":
-
     main()

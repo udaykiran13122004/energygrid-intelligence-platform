@@ -9,17 +9,9 @@ from src.operations.config import OpsDatabaseConfig
 
 
 class OpsDatabase:
+    def __init__(self, config: OpsDatabaseConfig | None = None):
 
-    def __init__(
-        self,
-        config: OpsDatabaseConfig | None = None
-    ):
-
-        self.config = (
-            config
-            if config is not None
-            else OpsDatabaseConfig.from_env()
-        )
+        self.config = config if config is not None else OpsDatabaseConfig.from_env()
 
     @contextmanager
     def transaction(self):
@@ -35,15 +27,13 @@ class OpsDatabase:
             sslmode=self.config.sslmode,
             options="-c timezone=UTC",
             autocommit=False,
-            row_factory=dict_row
+            row_factory=dict_row,
         ) as conn:
-
             yield conn
 
     def healthcheck(self):
 
         with self.transaction() as conn:
-
             result = conn.execute("""
                 SELECT
                     current_database() AS database_name,

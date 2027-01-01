@@ -2,17 +2,13 @@ import hashlib
 import json
 import tempfile
 import unittest
-
 from pathlib import Path
 from unittest.mock import patch
 
-from src.streaming.historical_baseline import (
-    freeze_historical_baseline
-)
+from src.streaming.historical_baseline import freeze_historical_baseline
 
 
 class HistoricalBaselineTests(unittest.TestCase):
-
     def setUp(self):
 
         directory = tempfile.TemporaryDirectory()
@@ -27,63 +23,50 @@ class HistoricalBaselineTests(unittest.TestCase):
 
         self.event = {"event_id": "a" * 64}
 
-        digest = hashlib.sha256(
-            self.event["event_id"].encode("utf-8")
-        ).hexdigest()
+        digest = hashlib.sha256(self.event["event_id"].encode("utf-8")).hexdigest()
 
         self.entries = [
             {
                 "name": "dataset/publication/records.json",
                 "path": self.root / "publication/records.json",
-                "sha256": "b" * 64
+                "sha256": "b" * 64,
             },
             {
                 "name": "dataset/publication/manifest.json",
                 "path": self.root / "publication/manifest.json",
-                "sha256": "c" * 64
-            }
+                "sha256": "c" * 64,
+            },
         ]
 
         journal = [
             {
                 "status": "STARTED",
                 "run_id": "test-run",
-                "plan": {
-                    "event_count": 1,
-                    "event_id_sha256": digest
-                }
+                "plan": {"event_count": 1, "event_id_sha256": digest},
             },
-            {
-                "status": "COMPLETED",
-                "run_id": "test-run",
-                "acknowledged_records": 1
-            }
+            {"status": "COMPLETED", "run_id": "test-run", "acknowledged_records": 1},
         ]
 
         path = self.audit / "historical-replay-test.jsonl"
 
-        path.write_text(
-            "\n".join(json.dumps(row) for row in journal)
-            + "\n"
-        )
+        path.write_text("\n".join(json.dumps(row) for row in journal) + "\n")
 
     def freeze(self, events):
 
         with (
             patch(
                 "src.streaming.historical_baseline.get_storage_path",
-                return_value=self.root
+                return_value=self.root,
             ),
             patch(
                 "src.streaming.historical_baseline.plan_raw_publications",
-                return_value={"entries": self.entries}
+                return_value={"entries": self.entries},
             ),
             patch(
                 "src.streaming.historical_baseline.iter_raw_events",
-                side_effect=lambda *args, **kwargs: iter(events)
-            )
+                side_effect=lambda *args, **kwargs: iter(events),
+            ),
         ):
-
             return freeze_historical_baseline()
 
     def test_initial_baseline_created(self):
@@ -115,15 +98,9 @@ class HistoricalBaselineTests(unittest.TestCase):
     def test_unexpected_source_event_rejected(self):
 
         with self.assertRaises(ValueError):
+            self.freeze([self.event, {"event_id": "d" * 64}])
 
-            self.freeze([
-                self.event,
-                {"event_id": "d" * 64}
-            ])
-
-        self.assertFalse(
-            (self.audit / "historical-baseline.json").exists()
-        )
+        self.assertFalse((self.audit / "historical-baseline.json").exists())
 
     def test_changed_baseline_checksum_rejected(self):
 
@@ -132,10 +109,8 @@ class HistoricalBaselineTests(unittest.TestCase):
         self.entries[0]["sha256"] = "e" * 64
 
         with self.assertRaises(ValueError):
-
             self.freeze([self.event])
 
 
 if __name__ == "__main__":
-
     unittest.main()

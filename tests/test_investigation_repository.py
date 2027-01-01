@@ -20,13 +20,10 @@ from src.operations.db import OpsDatabase
     "PostgreSQL integration tests require explicit activation.",
 )
 class TestInvestigationRepository(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
         if os.environ.get("ENERGYGRID_OPS_DATABASE") != "energygrid_ops_test":
-            raise RuntimeError(
-                "Investigation tests require energygrid_ops_test."
-            )
+            raise RuntimeError("Investigation tests require energygrid_ops_test.")
 
         cls.db = OpsDatabase()
         health = cls.db.healthcheck()
@@ -55,9 +52,7 @@ class TestInvestigationRepository(unittest.TestCase):
                 with self.connection.transaction():
                     yield self.connection
 
-        self.repository = InvestigationRepository(
-            TransactionalDatabase(self.conn)
-        )
+        self.repository = InvestigationRepository(TransactionalDatabase(self.conn))
 
         fixture = self.conn.execute(
             """

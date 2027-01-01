@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-
 from pathlib import Path
 
 from src.monitoring.pipeline_health import POLICIES
@@ -39,15 +38,11 @@ def main():
         raise RuntimeError("Unexpected source identity.")
 
     with db.transaction() as conn:
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
 
-        conn.execute(
-            "SET TRANSACTION ISOLATION LEVEL "
-            "REPEATABLE READ READ ONLY"
-        )
-
-        now = conn.execute(
-            "SELECT CURRENT_TIMESTAMP AS observed_at"
-        ).fetchone()["observed_at"]
+        now = conn.execute("SELECT CURRENT_TIMESTAMP AS observed_at").fetchone()[
+            "observed_at"
+        ]
 
         rows = conn.execute(
             """
@@ -76,7 +71,6 @@ def main():
         records = []
 
         for row in rows:
-
             if row["pipeline_key"] not in POLICIES:
                 continue
 
@@ -94,9 +88,7 @@ def main():
                 (row["run_id"],),
             ).fetchall()
 
-            record["latest_task_statuses"] = [
-                task["status"] for task in tasks
-            ]
+            record["latest_task_statuses"] = [task["status"] for task in tasks]
 
             records.append(record)
 
@@ -124,7 +116,6 @@ def main():
     print("Runs collected:", len(records))
 
     for record in records:
-
         print(
             record["pipeline_key"],
             record["trigger_type"],

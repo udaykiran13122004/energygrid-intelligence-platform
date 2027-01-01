@@ -10,16 +10,19 @@ from src.operations.runs import (
     OperationalConflictError,
 )
 
+DEFAULT_CHECKPOINT_PARTITION = "default"
+
 
 class ArtifactCheckpointStore(RunCompletionStore):
-
-    VALID_LAYERS = {
-        "RAW",
-        "BRONZE",
-        "SILVER",
-        "GOLD",
-        "AUDIT",
-    }
+    VALID_LAYERS = frozenset(
+        {
+            "RAW",
+            "BRONZE",
+            "SILVER",
+            "GOLD",
+            "AUDIT",
+        }
+    )
 
     def register_artifact(
         self,
@@ -30,13 +33,13 @@ class ArtifactCheckpointStore(RunCompletionStore):
         artifact_uri,
         record_count=None,
         size_bytes=None,
-        sha256_checksum=None
+        sha256_checksum=None,
     ):
 
         for field, value in (
             ("artifact_key", artifact_key),
             ("artifact_type", artifact_type),
-            ("artifact_uri", artifact_uri)
+            ("artifact_uri", artifact_uri),
         ):
             self._require_text(value, field)
 
@@ -44,21 +47,12 @@ class ArtifactCheckpointStore(RunCompletionStore):
             raise ValueError("Invalid artifact data layer.")
 
         for count in (record_count, size_bytes):
-
-            if count is not None and (
-                type(count) is not int or count < 0
-            ):
-                raise ValueError(
-                    "Artifact counts must be non-negative integers."
-                )
+            if count is not None and (type(count) is not int or count < 0):
+                raise ValueError("Artifact counts must be non-negative integers.")
 
         if sha256_checksum is not None:
-
-            if not isinstance(
-                sha256_checksum, str
-            ) or not re.fullmatch(
-                r"[0-9a-fA-F]{64}",
-                sha256_checksum
+            if not isinstance(sha256_checksum, str) or not re.fullmatch(
+                r"[0-9a-fA-F]{64}", sha256_checksum
             ):
                 raise ValueError("Invalid SHA-256 checksum.")
 
@@ -73,7 +67,7 @@ class ArtifactCheckpointStore(RunCompletionStore):
             WHERE run_id = %s
               AND artifact_key = %s
             """,
-            (run_id, artifact_key)
+            (run_id, artifact_key),
         ).fetchone()
 
         expected = (
@@ -82,18 +76,17 @@ class ArtifactCheckpointStore(RunCompletionStore):
             artifact_uri,
             record_count,
             size_bytes,
-            sha256_checksum
+            sha256_checksum,
         )
 
         if existing is not None:
-
             actual = (
                 existing["data_layer"],
                 existing["artifact_type"],
                 existing["artifact_uri"],
                 existing["record_count"],
                 existing["size_bytes"],
-                existing["sha256_checksum"]
+                existing["sha256_checksum"],
             )
 
             if actual != expected:
@@ -104,9 +97,7 @@ class ArtifactCheckpointStore(RunCompletionStore):
             return existing, False
 
         if run["status"] != "RUNNING":
-            raise InvalidTransitionError(
-                "New artifacts require a running pipeline."
-            )
+            raise InvalidTransitionError("New artifacts require a running pipeline.")
 
         artifact = self.conn.execute(
             """
@@ -133,8 +124,8 @@ class ArtifactCheckpointStore(RunCompletionStore):
                 artifact_uri,
                 record_count,
                 size_bytes,
-                sha256_checksum
-            )
+                sha256_checksum,
+            ),
         ).fetchone()
 
         self._event(
@@ -144,8 +135,8 @@ class ArtifactCheckpointStore(RunCompletionStore):
             metadata={
                 "artifact_key": artifact_key,
                 "data_layer": data_layer,
-                "record_count": record_count
-            }
+                "record_count": record_count,
+            },
         )
 
         return artifact, True
@@ -159,14 +150,11 @@ class ArtifactCheckpointStore(RunCompletionStore):
             WHERE run_id = %s
             ORDER BY artifact_key
             """,
-            (run_id,)
+            (run_id,),
         ).fetchall()
 
     def get_checkpoint(
-        self,
-        pipeline_key,
-        stream_key,
-        partition_key="default"
+        self, pipeline_key, stream_key, partition_key=DEFAULT_CHECKPOINT_PARTITION
     ):
 
         return self.conn.execute(
@@ -177,11 +165,7 @@ class ArtifactCheckpointStore(RunCompletionStore):
               AND stream_key = %s
               AND partition_key = %s
             """,
-            (
-                pipeline_key,
-                stream_key,
-                partition_key
-            )
+            (pipeline_key, stream_key, partition_key),
         ).fetchone()
 
     def advance_checkpoint(
@@ -190,24 +174,17 @@ class ArtifactCheckpointStore(RunCompletionStore):
         stream_key,
         position,
         expected_revision,
-        partition_key="default"
+        partition_key=DEFAULT_CHECKPOINT_PARTITION,
     ):
 
         self._require_text(stream_key, "stream_key")
         self._require_text(partition_key, "partition_key")
 
         if not isinstance(position, dict) or not position:
-            raise ValueError(
-                "Checkpoint position must be a non-empty dictionary."
-            )
+            raise ValueError("Checkpoint position must be a non-empty dictionary.")
 
-        if (
-            type(expected_revision) is not int
-            or expected_revision < 0
-        ):
-            raise ValueError(
-                "Expected revision must be a non-negative integer."
-            )
+        if type(expected_revision) is not int or expected_revision < 0:
+            raise ValueError("Expected revision must be a non-negative integer.")
 
         run = self._lock_run(run_id)
 
@@ -219,7 +196,6 @@ class ArtifactCheckpointStore(RunCompletionStore):
         pipeline_key = run["pipeline_key"]
 
         if expected_revision == 0:
-
             updated = self.conn.execute(
                 """
                 INSERT INTO ops.checkpoints (
@@ -239,17 +215,10 @@ class ArtifactCheckpointStore(RunCompletionStore):
                 DO NOTHING
                 RETURNING *
                 """,
-                (
-                    pipeline_key,
-                    stream_key,
-                    partition_key,
-                    Jsonb(position),
-                    run_id
-                )
+                (pipeline_key, stream_key, partition_key, Jsonb(position), run_id),
             ).fetchone()
 
         else:
-
             updated = self.conn.execute(
                 """
                 UPDATE ops.checkpoints
@@ -272,12 +241,11 @@ class ArtifactCheckpointStore(RunCompletionStore):
                     stream_key,
                     partition_key,
                     expected_revision,
-                    run_id
-                )
+                    run_id,
+                ),
             ).fetchone()
 
         if updated is not None:
-
             self._event(
                 run_id,
                 "CHECKPOINT_ADVANCED",
@@ -285,8 +253,8 @@ class ArtifactCheckpointStore(RunCompletionStore):
                 metadata={
                     "stream_key": stream_key,
                     "partition_key": partition_key,
-                    "revision": updated["revision"]
-                }
+                    "revision": updated["revision"],
+                },
             )
 
             return updated, True
@@ -311,12 +279,11 @@ class ArtifactCheckpointStore(RunCompletionStore):
                 expected_revision + 1,
                 pipeline_key,
                 stream_key,
-                partition_key
-            )
+                partition_key,
+            ),
         ).fetchone()
 
         if current is not None:
-
             if current.pop("request_matches"):
                 return current, False
 

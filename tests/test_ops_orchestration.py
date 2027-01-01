@@ -2,26 +2,23 @@
 
 import os
 import unittest
-
 from pathlib import Path
 from uuid import uuid4
 
 import psycopg
 
+from src.operations.completion import RunCompletionStore
 from src.operations.config import OpsDatabaseConfig
 from src.operations.db import OpsDatabase
-from src.operations.completion import RunCompletionStore
 from src.operations.orchestration import TrackedPipeline
 from src.operations.recovery import (
-    reconcile_confirmed_failure,
     RECOVERY_ERROR_CODE,
+    reconcile_confirmed_failure,
 )
-
 from src.operations.runs import (
-    OperationalConflictError,
     InvalidTransitionError,
+    OperationalConflictError,
 )
-
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,7 +28,6 @@ ROOT = Path(__file__).resolve().parents[1]
     "Operational integration tests are disabled.",
 )
 class TestTrackedPipeline(unittest.TestCase):
-
     def setUp(self):
 
         config = OpsDatabaseConfig.from_env()
@@ -41,10 +37,7 @@ class TestTrackedPipeline(unittest.TestCase):
             or config.host != "127.0.0.1"
             or config.port != 55480
         ):
-
-            raise RuntimeError(
-                "Tests require the isolated local test database."
-            )
+            raise RuntimeError("Tests require the isolated local test database.")
 
         self.db = OpsDatabase(config)
 
@@ -76,14 +69,9 @@ class TestTrackedPipeline(unittest.TestCase):
 
         expected = self.external_run_id
 
-        result = (
-            "PASSED"
-            if observed == expected
-            else "FAILED"
-        )
+        result = "PASSED" if observed == expected else "FAILED"
 
         with self.db.transaction() as conn:
-
             store = RunCompletionStore(conn)
 
             store.record_quality_check(
@@ -101,10 +89,10 @@ class TestTrackedPipeline(unittest.TestCase):
     def cleanup_fixture(self):
 
         password = (
-            ROOT
-            / ".secrets"
-            / "energygrid-postgres-password"
-        ).read_text(encoding="utf-8").strip()
+            (ROOT / ".secrets" / "energygrid-postgres-password")
+            .read_text(encoding="utf-8")
+            .strip()
+        )
 
         with psycopg.connect(
             host="127.0.0.1",
@@ -114,14 +102,12 @@ class TestTrackedPipeline(unittest.TestCase):
             password=password,
             connect_timeout=10,
         ) as conn:
-
             for table in (
                 "run_events",
                 "quality_checks",
                 "artifacts",
                 "task_attempts",
             ):
-
                 conn.execute(
                     psycopg.sql.SQL("""
                         DELETE FROM ops.{}
@@ -130,9 +116,7 @@ class TestTrackedPipeline(unittest.TestCase):
                             FROM ops.pipeline_runs
                             WHERE pipeline_key = %s
                         )
-                    """).format(
-                        psycopg.sql.Identifier(table)
-                    ),
+                    """).format(psycopg.sql.Identifier(table)),
                     (self.pipeline_key,),
                 )
 
@@ -163,7 +147,6 @@ class TestTrackedPipeline(unittest.TestCase):
     def get_run(self):
 
         with self.db.transaction() as conn:
-
             return conn.execute(
                 """
                 SELECT *
@@ -176,7 +159,6 @@ class TestTrackedPipeline(unittest.TestCase):
     def get_attempts(self):
 
         with self.db.transaction() as conn:
-
             return conn.execute(
                 """
                 SELECT *
@@ -202,7 +184,6 @@ class TestTrackedPipeline(unittest.TestCase):
         )
 
         with self.db.transaction() as conn:
-
             count = conn.execute(
                 """
                 SELECT COUNT(*) AS total
@@ -291,12 +272,9 @@ class TestTrackedPipeline(unittest.TestCase):
 
         def failing_action():
 
-            raise ValueError(
-                "synthetic-sensitive-test-value"
-            )
+            raise ValueError("synthetic-sensitive-test-value")
 
         with self.assertRaises(RuntimeError):
-
             self.pipeline.execute_task(
                 self.run_id,
                 "extract",
@@ -321,10 +299,7 @@ class TestTrackedPipeline(unittest.TestCase):
             "ValueError",
         )
 
-        with self.assertRaises(
-            OperationalConflictError
-        ):
-
+        with self.assertRaises(OperationalConflictError):
             self.pipeline.execute_task(
                 self.run_id,
                 "extract",
@@ -366,7 +341,6 @@ class TestTrackedPipeline(unittest.TestCase):
             raise RuntimeError("Synthetic failure")
 
         with self.assertRaises(RuntimeError):
-
             self.pipeline.execute_task(
                 self.run_id,
                 "extract",
@@ -374,28 +348,24 @@ class TestTrackedPipeline(unittest.TestCase):
                 failing_action,
             )
 
-        self.pipeline.finish_failure(
-            self.run_id
-        )
+        self.pipeline.finish_failure(self.run_id)
 
         self.assertEqual(
             self.get_run()["status"],
             "FAILED",
         )
 
-        with self.assertRaises(
-            OperationalConflictError
-        ):
-
+        with self.assertRaises(OperationalConflictError):
             self.begin_run()
 
     def test_incomplete_pipeline_rejected(self):
 
-        with self.assertRaises((
-            InvalidTransitionError,
-            OperationalConflictError,
-        )):
-
+        with self.assertRaises(
+            (
+                InvalidTransitionError,
+                OperationalConflictError,
+            )
+        ):
             self.pipeline.finish_success(
                 run_id=self.run_id,
                 required_tasks=["extract"],
@@ -417,10 +387,7 @@ class TestTrackedPipeline(unittest.TestCase):
 
         def original_action():
 
-            with self.assertRaises(
-                OperationalConflictError
-            ):
-
+            with self.assertRaises(OperationalConflictError):
                 self.pipeline.execute_task(
                     self.run_id,
                     "extract",
@@ -449,8 +416,6 @@ class TestTrackedPipeline(unittest.TestCase):
             "SUCCEEDED",
         )
 
-
-
     def reconcile_failure(self, **overrides):
 
         evidence = {
@@ -474,7 +439,6 @@ class TestTrackedPipeline(unittest.TestCase):
             raise KeyboardInterrupt()
 
         with self.assertRaises(KeyboardInterrupt):
-
             self.pipeline.execute_task(
                 self.run_id,
                 "extract",
@@ -510,10 +474,7 @@ class TestTrackedPipeline(unittest.TestCase):
             RECOVERY_ERROR_CODE,
         )
 
-        attempts = {
-            row["task_key"]: row
-            for row in self.get_attempts()
-        }
+        attempts = {row["task_key"]: row for row in self.get_attempts()}
 
         self.assertEqual(
             attempts["prepare"]["status"],
@@ -535,16 +496,10 @@ class TestTrackedPipeline(unittest.TestCase):
         self.simulate_interrupted_task()
 
         with self.assertRaises(InvalidTransitionError):
-
-            self.reconcile_failure(
-                airflow_state="running"
-            )
+            self.reconcile_failure(airflow_state="running")
 
         with self.assertRaises(InvalidTransitionError):
-
-            self.reconcile_failure(
-                worker_stopped=False
-            )
+            self.reconcile_failure(worker_stopped=False)
 
         self.assertEqual(
             self.get_run()["status"],
@@ -561,10 +516,7 @@ class TestTrackedPipeline(unittest.TestCase):
         self.simulate_interrupted_task()
 
         with self.assertRaises(OperationalConflictError):
-
-            self.reconcile_failure(
-                external_run_id="incorrect-run-id"
-            )
+            self.reconcile_failure(external_run_id="incorrect-run-id")
 
         self.assertEqual(
             self.get_run()["status"],
@@ -580,7 +532,6 @@ class TestTrackedPipeline(unittest.TestCase):
         before = self.get_run()
 
         with self.db.transaction() as conn:
-
             initial_events = conn.execute(
                 """
                 SELECT COUNT(*) AS total
@@ -605,7 +556,6 @@ class TestTrackedPipeline(unittest.TestCase):
         )
 
         with self.db.transaction() as conn:
-
             final_events = conn.execute(
                 """
                 SELECT COUNT(*) AS total
@@ -633,7 +583,6 @@ class TestTrackedPipeline(unittest.TestCase):
         )
 
         with self.assertRaises(InvalidTransitionError):
-
             self.reconcile_failure()
 
         self.assertEqual(
@@ -649,15 +598,12 @@ class TestTrackedPipeline(unittest.TestCase):
         )
 
         with self.assertRaises(OperationalConflictError):
-
             self.reconcile_failure()
 
         self.assertEqual(
             self.get_run()["error_code"],
             "ORIGINAL_FAILURE",
         )
-
-
 
     def test_retry_rejects_attempt_gap(self):
 
@@ -666,7 +612,6 @@ class TestTrackedPipeline(unittest.TestCase):
             raise ValueError("Synthetic failure")
 
         with self.assertRaises(RuntimeError):
-
             self.pipeline.execute_task(
                 self.run_id,
                 "extract",
@@ -675,7 +620,6 @@ class TestTrackedPipeline(unittest.TestCase):
             )
 
         with self.assertRaises(OperationalConflictError):
-
             self.pipeline.execute_task(
                 self.run_id,
                 "extract",
@@ -700,7 +644,6 @@ class TestTrackedPipeline(unittest.TestCase):
         )
 
         with self.assertRaises(InvalidTransitionError):
-
             self.pipeline.execute_task(
                 self.run_id,
                 "extract",
@@ -719,7 +662,6 @@ class TestTrackedPipeline(unittest.TestCase):
         calls = []
 
         with self.assertRaises(InvalidTransitionError):
-
             self.pipeline.execute_task(
                 self.run_id,
                 "extract",
@@ -742,14 +684,9 @@ class TestTrackedPipeline(unittest.TestCase):
 
         expected = 100
 
-        result = (
-            "PASSED"
-            if observed == expected
-            else "FAILED"
-        )
+        result = "PASSED" if observed == expected else "FAILED"
 
         with self.db.transaction() as conn:
-
             store = RunCompletionStore(conn)
 
             store.record_quality_check(
@@ -789,11 +726,12 @@ class TestTrackedPipeline(unittest.TestCase):
 
         self.record_integrity_gate(observed=95)
 
-        with self.assertRaises((
-            InvalidTransitionError,
-            OperationalConflictError,
-        )):
-
+        with self.assertRaises(
+            (
+                InvalidTransitionError,
+                OperationalConflictError,
+            )
+        ):
             self.finish_integrity_pipeline()
 
         self.assertEqual(
@@ -815,11 +753,12 @@ class TestTrackedPipeline(unittest.TestCase):
 
         self.complete_extract_task()
 
-        with self.assertRaises((
-            InvalidTransitionError,
-            OperationalConflictError,
-        )):
-
+        with self.assertRaises(
+            (
+                InvalidTransitionError,
+                OperationalConflictError,
+            )
+        ):
             self.finish_integrity_pipeline()
 
         self.assertEqual(
@@ -836,11 +775,12 @@ class TestTrackedPipeline(unittest.TestCase):
             attempt_number=1,
         )
 
-        with self.assertRaises((
-            InvalidTransitionError,
-            OperationalConflictError,
-        )):
-
+        with self.assertRaises(
+            (
+                InvalidTransitionError,
+                OperationalConflictError,
+            )
+        ):
             self.finish_integrity_pipeline()
 
         self.record_integrity_gate(
@@ -856,7 +796,6 @@ class TestTrackedPipeline(unittest.TestCase):
         )
 
         with self.db.transaction() as conn:
-
             checks = conn.execute(
                 """
                 SELECT
@@ -871,17 +810,12 @@ class TestTrackedPipeline(unittest.TestCase):
             ).fetchall()
 
         self.assertEqual(
-            [
-                (row["attempt_number"], row["result"])
-                for row in checks
-            ],
+            [(row["attempt_number"], row["result"]) for row in checks],
             [
                 (1, "FAILED"),
                 (2, "PASSED"),
             ],
         )
-
-
 
     def test_recovery_records_audit_event(self):
 
@@ -892,7 +826,6 @@ class TestTrackedPipeline(unittest.TestCase):
         self.assertFalse(self.reconcile_failure())
 
         with self.db.transaction() as conn:
-
             events = conn.execute(
                 """
                 SELECT
@@ -926,20 +859,15 @@ class TestTrackedPipeline(unittest.TestCase):
             "failed",
         )
 
-        self.assertTrue(
-            metadata["worker_stopped_attested"]
-        )
+        self.assertTrue(metadata["worker_stopped_attested"])
 
         self.assertEqual(
             metadata["reconciled_tasks"],
             1,
         )
 
-        self.assertFalse(
-            metadata["automatic_retry"]
-        )
+        self.assertFalse(metadata["automatic_retry"])
 
 
 if __name__ == "__main__":
-
     unittest.main()

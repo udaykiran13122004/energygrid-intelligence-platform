@@ -1,33 +1,29 @@
 """Persist incremental transfer audit results through Snowflake CLI."""
 
 import argparse
-import json
 import subprocess
 import tempfile
-
 from pathlib import Path
 from uuid import UUID
 
-from upload_incremental_snowflake import (
-    require,
-    validate_exports,
-)
-
+from load_incremental_snowflake import LANDING_SCHEMA
 from reconcile_incremental_snowflake import (
     generate_reconciliation,
     sql_literal,
 )
-
-from load_incremental_snowflake import LANDING_SCHEMA
-
+from upload_incremental_snowflake import (
+    require,
+    validate_exports,
+    validate_manifest_inventory_consistency,
+    validate_sql_manifest_metadata,
+    validate_transfer_manifest_hash,
+)
 
 AUDIT_SCHEMA = "ENERGYGRID.M12_AUDIT"
 
 RUN_TABLE = f"{AUDIT_SCHEMA}.TRANSFER_RUNS"
 
-DATASET_TABLE = (
-    f"{AUDIT_SCHEMA}.TRANSFER_DATASET_RECONCILIATION"
-)
+DATASET_TABLE = f"{AUDIT_SCHEMA}.TRANSFER_DATASET_RECONCILIATION"
 
 WORK_DATASETS = "M12_AUDIT_WORK_DATASETS"
 WORK_RUN = "M12_AUDIT_WORK_RUN"
@@ -80,35 +76,44 @@ RUN_COLUMNS = [
 
 def generate_merge(table, source, columns, keys):
 
-    condition = " AND ".join(
-        f"t.{key} = s.{key}"
-        for key in keys
+    # Only approved audit table and column combinations
+    # may participate in generated MERGE statements.
+    allowed = (
+        (
+            RUN_TABLE,
+            WORK_RUN,
+            RUN_COLUMNS,
+            ("TRANSFER_RUN_ID",),
+        ),
+        (
+            DATASET_TABLE,
+            WORK_DATASETS,
+            DATASET_COLUMNS,
+            ("TRANSFER_RUN_ID", "DATASET"),
+        ),
     )
 
-    updates = [
-        f"{column} = s.{column}"
-        for column in columns
-        if column not in keys
-    ]
-
-    updates.append(
-        "VALIDATED_AT = CURRENT_TIMESTAMP()"
+    require(
+        (table, source, columns, keys) in allowed,
+        "Invalid audit MERGE configuration",
     )
+
+    condition = " AND ".join(f"t.{key} = s.{key}" for key in keys)
+
+    updates = [f"{column} = s.{column}" for column in columns if column not in keys]
+
+    updates.append("VALIDATED_AT = CURRENT_TIMESTAMP()")
 
     if table == RUN_TABLE:
-        updates.append(
-            "UPDATED_AT = CURRENT_TIMESTAMP()"
-        )
+        updates.append("UPDATED_AT = CURRENT_TIMESTAMP()")
 
-    insert_columns = ", ".join(
-        columns + ["VALIDATED_AT"]
-    )
+    insert_columns = ", ".join(columns + ["VALIDATED_AT"])
 
     insert_values = ", ".join(
-        [f"s.{column}" for column in columns]
-        + ["CURRENT_TIMESTAMP()"]
+        [f"s.{column}" for column in columns] + ["CURRENT_TIMESTAMP()"]
     )
 
+    # Security: Approved audit table, column and key combinations.
     return f"""
 MERGE INTO {table} t
 USING {source} s
@@ -120,10 +125,14 @@ WHEN MATCHED THEN
 WHEN NOT MATCHED THEN
     INSERT ({insert_columns})
     VALUES ({insert_values});
-"""
+"""  # noqa: S608
 
 
 def generate_sql(run_id, manifest_hash, manifest, validated):
+
+    validate_sql_manifest_metadata(run_id, manifest)
+    validate_transfer_manifest_hash(manifest_hash)
+    validate_manifest_inventory_consistency(run_id, manifest, validated)
 
     run = sql_literal(run_id)
     checksum = sql_literal(manifest_hash)
@@ -131,49 +140,48 @@ def generate_sql(run_id, manifest_hash, manifest, validated):
     dataset_queries = []
 
     for entry, path in validated:
-
         dataset = entry["dataset"]
 
-        reconciliation = generate_reconciliation(
-            run_id,
-            manifest,
-            entry,
-            path,
-        ).strip().rstrip(";")
+        reconciliation = (
+            generate_reconciliation(
+                run_id,
+                manifest,
+                entry,
+                path,
+            )
+            .strip()
+            .rstrip(";")
+        )
 
         target = f"{LANDING_SCHEMA}.{dataset.upper()}"
 
+        # Security: Validated inventory, numeric fields and escaped literals.
         dataset_queries.append(f"""
 SELECT
     {run} AS TRANSFER_RUN_ID,
-    {sql_literal(entry['source_table'])} AS SOURCE_TABLE,
+    {sql_literal(entry["source_table"])} AS SOURCE_TABLE,
     {sql_literal(target)} AS TARGET_TABLE,
-    {sql_literal(entry['relative_path'])} AS RELATIVE_FILE_PATH,
-    {sql_literal(entry['sha256'])} AS FILE_SHA256,
-    {entry['size_bytes']} AS FILE_SIZE_BYTES,
+    {sql_literal(entry["relative_path"])} AS RELATIVE_FILE_PATH,
+    {sql_literal(entry["sha256"])} AS FILE_SHA256,
+    {entry["size_bytes"]} AS FILE_SIZE_BYTES,
     r.*
 FROM (
     {reconciliation}
 ) r
-""")
+""")  # noqa: S608
 
     combined = "\nUNION ALL\n".join(dataset_queries)
 
     expected_datasets = len(validated)
 
-    expected_records = sum(
-        entry["record_count"]
-        for entry, _ in validated
-    )
+    expected_records = sum(entry["record_count"] for entry, _ in validated)
 
     error_totals = ",\n".join(
-        f"COALESCE(SUM({column}), 0) AS {column}"
-        for column in ERROR_COLUMNS
+        f"COALESCE(SUM({column}), 0) AS {column}" for column in ERROR_COLUMNS
     )
 
     no_errors = " AND ".join(
-        f"COALESCE(SUM({column}), 0) = 0"
-        for column in ERROR_COLUMNS
+        f"COALESCE(SUM({column}), 0) = 0" for column in ERROR_COLUMNS
     )
 
     merge_run = generate_merge(
@@ -190,6 +198,7 @@ FROM (
         ("TRANSFER_RUN_ID", "DATASET"),
     )
 
+    # Security: Validated manifest metadata and controlled SQL fragments.
     return f"""
 USE ROLE ENERGYGRID_ENGINEER;
 USE SECONDARY ROLES NONE;
@@ -204,11 +213,11 @@ CREATE TEMPORARY TABLE {WORK_DATASETS} AS
 CREATE TEMPORARY TABLE {WORK_RUN} AS
 SELECT
     {run} AS TRANSFER_RUN_ID,
-    {sql_literal(manifest['source_run_id'])}
+    {sql_literal(manifest["source_run_id"])}
         AS SOURCE_RUN_ID,
-    {sql_literal(manifest['batch_key'])}
+    {sql_literal(manifest["batch_key"])}
         AS BATCH_KEY,
-    {sql_literal(manifest['source_manifest_sha256'])}
+    {sql_literal(manifest["source_manifest_sha256"])}
         AS SOURCE_MANIFEST_SHA256,
     {checksum} AS TRANSFER_MANIFEST_SHA256,
 
@@ -412,7 +421,7 @@ BEGIN
 
 END;
 $$;
-"""
+"""  # noqa: S608
 
 
 def main():
@@ -428,18 +437,9 @@ def main():
 
     run_id = str(UUID(args.run_id))
 
-    validated = validate_exports(
+    manifest, validated = validate_exports(
         run_id,
         args.manifest_sha256,
-    )
-
-    manifest_path = (
-        validated[0][1].parent.parent
-        / "transfer_manifest.json"
-    )
-
-    manifest = json.loads(
-        manifest_path.read_text(encoding="utf-8")
     )
 
     require(
@@ -460,16 +460,12 @@ def main():
     print("SQL generation: PASSED")
 
     if not args.execute:
-
         print(sql)
         print("\nMODE: DRY RUN")
         print("Audit tables modified: NO")
         return
 
-    with tempfile.TemporaryDirectory(
-        prefix="energygrid-audit-"
-    ) as temporary:
-
+    with tempfile.TemporaryDirectory(prefix="energygrid-audit-") as temporary:
         sql_path = Path(temporary) / "transfer_audit.sql"
 
         sql_path.write_text(

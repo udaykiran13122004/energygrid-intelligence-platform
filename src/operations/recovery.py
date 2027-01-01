@@ -1,22 +1,19 @@
 """Controlled reconciliation of confirmed failed executions."""
 
 from uuid import uuid4
+
 from psycopg.types.json import Jsonb
 
-from src.operations.tasks import TaskAttemptStore
 from src.operations.completion import RunCompletionStore
-
 from src.operations.runs import (
-    OperationalConflictError,
     InvalidTransitionError,
+    OperationalConflictError,
 )
-
+from src.operations.tasks import TaskAttemptStore
 
 RECOVERY_ERROR_CODE = "EXECUTION_INTERRUPTED"
 
-RECOVERY_MESSAGE = (
-    "Execution failure reconciled after worker termination."
-)
+RECOVERY_MESSAGE = "Execution failure reconciled after worker termination."
 
 
 def reconcile_confirmed_failure(
@@ -37,23 +34,15 @@ def reconcile_confirmed_failure(
     """
 
     if not isinstance(external_run_id, str) or not external_run_id.strip():
-
         raise ValueError("External run identifier is required.")
 
     if airflow_state != "failed":
-
-        raise InvalidTransitionError(
-            "Recovery requires confirmed Airflow failure."
-        )
+        raise InvalidTransitionError("Recovery requires confirmed Airflow failure.")
 
     if worker_stopped is not True:
-
-        raise InvalidTransitionError(
-            "Worker termination must be confirmed."
-        )
+        raise InvalidTransitionError("Worker termination must be confirmed.")
 
     with db.transaction() as conn:
-
         run = conn.execute(
             """
             SELECT *
@@ -65,33 +54,22 @@ def reconcile_confirmed_failure(
         ).fetchone()
 
         if run is None:
-
             raise LookupError("Pipeline run not found.")
 
         if run["external_run_id"] != external_run_id:
-
-            raise OperationalConflictError(
-                "External run identity mismatch."
-            )
+            raise OperationalConflictError("External run identity mismatch.")
 
         if run["status"] == "FAILED":
-
             if (
                 run["error_code"] == RECOVERY_ERROR_CODE
                 and run["error_message"] == RECOVERY_MESSAGE
             ):
-
                 return False
 
-            raise OperationalConflictError(
-                "Existing failure must be preserved."
-            )
+            raise OperationalConflictError("Existing failure must be preserved.")
 
         if run["status"] != "RUNNING":
-
-            raise InvalidTransitionError(
-                "Only running pipelines can be reconciled."
-            )
+            raise InvalidTransitionError("Only running pipelines can be reconciled.")
 
         attempts = conn.execute(
             """
@@ -109,11 +87,7 @@ def reconcile_confirmed_failure(
             (run_id,),
         ).fetchall()
 
-        if any(
-            attempt["status"] != "RUNNING"
-            for attempt in attempts
-        ):
-
+        if any(attempt["status"] != "RUNNING" for attempt in attempts):
             raise InvalidTransitionError(
                 "Unexpected pending task requires investigation."
             )
@@ -121,7 +95,6 @@ def reconcile_confirmed_failure(
         tasks = TaskAttemptStore(conn)
 
         for attempt in attempts:
-
             tasks.finish_attempt(
                 run_id=run_id,
                 task_attempt_id=attempt["task_attempt_id"],
@@ -138,7 +111,6 @@ def reconcile_confirmed_failure(
             error_code=RECOVERY_ERROR_CODE,
             error_message=RECOVERY_MESSAGE,
         )
-
 
         conn.execute(
             """
@@ -165,14 +137,16 @@ def reconcile_confirmed_failure(
                 uuid4(),
                 run_id,
                 "Interrupted pipeline execution reconciled.",
-                Jsonb({
-                    "external_run_id": external_run_id,
-                    "reported_airflow_state": airflow_state,
-                    "worker_stopped_attested": worker_stopped,
-                    "reconciled_tasks": len(attempts),
-                    "recovery_error_code": RECOVERY_ERROR_CODE,
-                    "automatic_retry": False,
-                }),
+                Jsonb(
+                    {
+                        "external_run_id": external_run_id,
+                        "reported_airflow_state": airflow_state,
+                        "worker_stopped_attested": worker_stopped,
+                        "reconciled_tasks": len(attempts),
+                        "recovery_error_code": RECOVERY_ERROR_CODE,
+                        "automatic_retry": False,
+                    }
+                ),
             ),
         )
 

@@ -1,0 +1,39 @@
+# EnergyGrid Intelligence Platform
+# Centralized Python code quality configuration.
+
+# Maintain compatibility with the separate dbt Python runtime.
+target-version = "py312"
+
+line-length = 88
+indent-width = 4
+
+# Never apply lint fixes implicitly.
+fix = false
+unsafe-fixes = false
+
+# Use stable rules and formatting behavior.
+preview = false
+
+[lint]
+select = [
+    "E4",
+    "E7",
+    "E9",
+    "F",
+    "I",
+    "B",
+    "S",
+    "UP",
+    "SIM",
+    "BLE",
+    "RUF",
+    "TRY004",
+    "PLW1510",
+    "C405",
+    "FURB",
+]
+
+[format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"

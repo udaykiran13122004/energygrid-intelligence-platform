@@ -3,24 +3,21 @@
 import argparse
 import os
 
+from src.operations.completion import RunCompletionStore
 from src.operations.config import OpsDatabaseConfig
 from src.operations.db import OpsDatabase
 from src.operations.orchestration import TrackedPipeline
-from src.operations.completion import RunCompletionStore
-
 from src.operations.smoke_check import (
-    validate_runtime,
     validate_database,
+    validate_runtime,
 )
-
 
 PIPELINE_KEY = "energygrid_audited_smoke_test"
 
 PIPELINE_NAME = "EnergyGrid Audited Operational Smoke Test"
 
 PIPELINE_DESCRIPTION = (
-    "Validate project infrastructure with persistent "
-    "operational execution tracking."
+    "Validate project infrastructure with persistent operational execution tracking."
 )
 
 REQUIRED_TASKS = (
@@ -37,7 +34,6 @@ REQUIRED_CHECKS = (
 def resolve_run(db, external_run_id):
 
     with db.transaction() as conn:
-
         result = conn.execute(
             """
             SELECT run_id
@@ -54,10 +50,7 @@ def resolve_run(db, external_run_id):
         ).fetchone()
 
         if result is None:
-
-            raise RuntimeError(
-                "Operational pipeline run was not initialized."
-            )
+            raise RuntimeError("Operational pipeline run was not initialized.")
 
         return result["run_id"]
 
@@ -76,7 +69,6 @@ def execute_validation(
         validation()
 
         with pipeline.db.transaction() as conn:
-
             store = RunCompletionStore(conn)
 
             store.record_quality_check(
@@ -98,11 +90,9 @@ def execute_validation(
     )
 
     if executed:
-
         print("PASSED: Tracked task completed")
 
     else:
-
         print("PASSED: Existing successful attempt preserved")
 
 
@@ -128,10 +118,7 @@ def main():
     ).strip()
 
     if not external_run_id:
-
-        raise RuntimeError(
-            "Airflow run identifier is missing."
-        )
+        raise RuntimeError("Airflow run identifier is missing.")
 
     attempt_number = int(
         os.environ.get(
@@ -141,12 +128,9 @@ def main():
     )
 
     if attempt_number < 1:
-
         raise ValueError("Invalid Airflow attempt number.")
 
-    db = OpsDatabase(
-        OpsDatabaseConfig.from_env({})
-    )
+    db = OpsDatabase(OpsDatabaseConfig.from_env({}))
 
     pipeline = TrackedPipeline(db)
 
@@ -158,7 +142,6 @@ def main():
     print("Attempt:", attempt_number)
 
     if args.operation == "initialize":
-
         run_id = pipeline.begin_run(
             pipeline_key=PIPELINE_KEY,
             pipeline_name=PIPELINE_NAME,
@@ -181,7 +164,6 @@ def main():
     print("Operational run:", run_id)
 
     if args.operation == "runtime":
-
         execute_validation(
             pipeline,
             run_id,
@@ -192,7 +174,6 @@ def main():
         )
 
     elif args.operation == "database":
-
         execute_validation(
             pipeline,
             run_id,
@@ -203,7 +184,6 @@ def main():
         )
 
     else:
-
         pipeline.finish_success(
             run_id=run_id,
             required_tasks=REQUIRED_TASKS,
@@ -216,5 +196,4 @@ def main():
 
 
 if __name__ == "__main__":
-
     main()

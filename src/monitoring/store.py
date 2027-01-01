@@ -1,6 +1,6 @@
 """Persistent, replay-safe monitoring evidence."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 from psycopg.types.json import Jsonb
@@ -19,7 +19,6 @@ class MonitoringConflictError(RuntimeError):
 
 
 class MonitoringStore:
-
     def __init__(self, conn):
 
         self.conn = conn
@@ -64,8 +63,12 @@ class MonitoringStore:
             RETURNING *
             """,
             (
-                rule_key, rule_version, target_key,
-                category, severity, Jsonb(settings),
+                rule_key,
+                rule_version,
+                target_key,
+                category,
+                severity,
+                Jsonb(settings),
                 is_enabled,
             ),
         ).fetchone()
@@ -137,13 +140,10 @@ class MonitoringStore:
         require_text(evidence_key, "evidence_key")
         require_text(source_system, "source_system")
 
-        if (
-            not isinstance(observed_at, datetime)
-            or observed_at.utcoffset() is None
-        ):
+        if not isinstance(observed_at, datetime) or observed_at.utcoffset() is None:
             raise ValueError("Timezone-aware observation required.")
 
-        observed_at = observed_at.astimezone(timezone.utc)
+        observed_at = observed_at.astimezone(UTC)
 
         if source_run_id is not None:
             source_run_id = UUID(str(source_run_id))
@@ -153,9 +153,7 @@ class MonitoringStore:
         if not rule["is_enabled"]:
             raise ValueError("Monitoring rule is disabled.")
 
-        outcome = evaluate_numeric(
-            rule["settings"], observed, unit
-        )
+        outcome = evaluate_numeric(rule["settings"], observed, unit)
 
         row = self.conn.execute(
             """
@@ -174,15 +172,16 @@ class MonitoringStore:
             RETURNING *
             """,
             (
-                rule_key, rule_version, evidence_key,
-                source_system, source_run_id, outcome.result,
+                rule_key,
+                rule_version,
+                evidence_key,
+                source_system,
+                source_run_id,
+                outcome.result,
                 Jsonb(outcome.expected),
-                (
-                    Jsonb(outcome.observed)
-                    if outcome.observed is not None
-                    else None
-                ),
-                outcome.message, observed_at,
+                (Jsonb(outcome.observed) if outcome.observed is not None else None),
+                outcome.message,
+                observed_at,
             ),
         ).fetchone()
 

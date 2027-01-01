@@ -3,18 +3,15 @@
 import argparse
 import subprocess
 
+from src.operations.airflow_evidence import (
+    is_terminal_failure,
+    read_airflow_evidence,
+)
 from src.operations.config import OpsDatabaseConfig
 from src.operations.db import OpsDatabase
-
-from src.operations.airflow_evidence import (
-    read_airflow_evidence,
-    is_terminal_failure,
-)
-
 from src.operations.recovery import (
     reconcile_confirmed_failure,
 )
-
 
 PIPELINE_KEY = "energygrid_recovery_drill"
 
@@ -39,15 +36,11 @@ def main():
         or config.host != "127.0.0.1"
         or config.port != 55480
     ):
-
-        raise RuntimeError(
-            "Recovery drill requires the isolated test database."
-        )
+        raise RuntimeError("Recovery drill requires the isolated test database.")
 
     db = OpsDatabase(config)
 
     with db.transaction() as conn:
-
         run = conn.execute(
             """
             SELECT *
@@ -59,7 +52,6 @@ def main():
         ).fetchone()
 
     if run is None:
-
         raise RuntimeError("Recovery drill run not found.")
 
     evidence = read_airflow_evidence(
@@ -75,13 +67,9 @@ def main():
     print("Airflow tasks:", evidence["tasks"])
 
     if not is_terminal_failure(evidence):
-
-        raise RuntimeError(
-            "Airflow terminal failure evidence unavailable."
-        )
+        raise RuntimeError("Airflow terminal failure evidence unavailable.")
 
     if len(evidence["tasks"]) != 1:
-
         raise RuntimeError("Unexpected recovery drill tasks.")
 
     task = evidence["tasks"][0]
@@ -91,15 +79,11 @@ def main():
         or task["state"] != "failed"
         or task["try_number"] != 1
     ):
-
-        raise RuntimeError(
-            "Unexpected diagnostic task execution."
-        )
+        raise RuntimeError("Unexpected diagnostic task execution.")
 
     print("PASSED: Airflow terminal failure evidence")
 
     if not args.confirm_exit_42:
-
         print("READ-ONLY PREVIEW: No recovery performed.")
         return
 
@@ -109,15 +93,14 @@ def main():
             "-f",
             "[s]rc[.]operations[.]recovery_drill",
         ],
+        check=False,
         capture_output=True,
         text=True,
     )
 
     if process.returncode != 1:
-
         raise RuntimeError(
-            "Drill process may still be active "
-            "or process verification failed."
+            "Drill process may still be active or process verification failed."
         )
 
     print("PASSED: No matching drill process observed")
@@ -136,5 +119,4 @@ def main():
 
 
 if __name__ == "__main__":
-
     main()

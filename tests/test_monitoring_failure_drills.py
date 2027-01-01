@@ -2,34 +2,28 @@
 
 import os
 import unittest
-
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 from threading import Barrier
 from uuid import uuid4
 
 from src.monitoring.alerts import AlertEngine
-
 from src.monitoring.drift import (
     detect_schema_drift,
     volume_deviation_pct,
 )
-
 from src.monitoring.measurements import (
     freshness_lag_seconds,
     record_count_difference,
 )
-
 from src.monitoring.metrics import (
     MetricStore,
     evaluate_measurement,
 )
-
 from src.monitoring.store import (
-    MonitoringStore,
     MonitoringConflictError,
+    MonitoringStore,
 )
-
 from src.operations.db import OpsDatabase
 
 
@@ -38,7 +32,6 @@ from src.operations.db import OpsDatabase
     "PostgreSQL integration tests require explicit activation.",
 )
 class MonitoringFailureDrills(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
 
@@ -70,7 +63,11 @@ class MonitoringFailureDrills(unittest.TestCase):
         key = "__m13_drill_" + uuid4().hex
 
         MonitoringStore(conn).register_rule(
-            key, 1, key, category, "ERROR",
+            key,
+            1,
+            key,
+            category,
+            "ERROR",
             {
                 "metric_key": "measurement",
                 "operator": "le",
@@ -81,16 +78,14 @@ class MonitoringFailureDrills(unittest.TestCase):
 
         return key
 
-    def evaluate(
-        self, conn, key, sequence, value, unit="count"
-    ):
+    def evaluate(self, conn, key, sequence, value, unit="count"):
 
-        observed_at = datetime(
-            2024, 7, 1, tzinfo=timezone.utc
-        ) + timedelta(seconds=sequence)
+        observed_at = datetime(2024, 7, 1, tzinfo=UTC) + timedelta(seconds=sequence)
 
         result = evaluate_measurement(
-            conn, key, 1,
+            conn,
+            key,
+            1,
             f"drill-{sequence}",
             "TEST",
             observed_at,
@@ -103,31 +98,21 @@ class MonitoringFailureDrills(unittest.TestCase):
     def test_alert_transaction_rollback(self):
 
         with self.db.transaction() as conn:
-
             key = self.register(conn)
 
-            evaluation_id = self.evaluate(
-                conn, key, 1, 5
-            )
+            evaluation_id = self.evaluate(conn, key, 1, 5)
 
-        with self.assertRaisesRegex(
-            RuntimeError, "Injected transaction failure"
+        with (
+            self.assertRaisesRegex(RuntimeError, "Injected transaction failure"),
+            self.db.transaction() as conn,
         ):
+            result = AlertEngine(conn).process_evaluation(evaluation_id)
 
-            with self.db.transaction() as conn:
+            self.assertTrue(result["alert_created"])
 
-                result = AlertEngine(conn).process_evaluation(
-                    evaluation_id
-                )
-
-                self.assertTrue(result["alert_created"])
-
-                raise RuntimeError(
-                    "Injected transaction failure"
-                )
+            raise RuntimeError("Injected transaction failure")
 
         with self.db.transaction() as conn:
-
             count = conn.execute(
                 """
                 SELECT COUNT(*) AS total
@@ -139,21 +124,16 @@ class MonitoringFailureDrills(unittest.TestCase):
 
             self.assertEqual(count["total"], 0)
 
-            recovered = AlertEngine(conn).process_evaluation(
-                evaluation_id
-            )
+            recovered = AlertEngine(conn).process_evaluation(evaluation_id)
 
             self.assertEqual(recovered["action"], "OPENED")
             self.assertTrue(recovered["alert_created"])
 
     def test_metric_conflict_rolls_back_evaluation(self):
 
-        observed_at = datetime(
-            2024, 7, 1, tzinfo=timezone.utc
-        )
+        observed_at = datetime(2024, 7, 1, tzinfo=UTC)
 
         with self.db.transaction() as conn:
-
             key = self.register(conn)
 
             MetricStore(conn).record(
@@ -166,9 +146,7 @@ class MonitoringFailureDrills(unittest.TestCase):
             )
 
         with self.assertRaises(MonitoringConflictError):
-
             with self.db.transaction() as conn:
-
                 evaluate_measurement(
                     conn,
                     key,
@@ -181,7 +159,6 @@ class MonitoringFailureDrills(unittest.TestCase):
                 )
 
         with self.db.transaction() as conn:
-
             evaluations = conn.execute(
                 """
                 SELECT COUNT(*) AS total
@@ -207,12 +184,9 @@ class MonitoringFailureDrills(unittest.TestCase):
     def test_concurrent_alert_deduplication(self):
 
         with self.db.transaction() as conn:
-
             key = self.register(conn)
 
-            evaluation = self.evaluate(
-                conn, key, 1, 10
-            )
+            evaluation = self.evaluate(conn, key, 1, 10)
 
         barrier = Barrier(2)
 
@@ -221,13 +195,9 @@ class MonitoringFailureDrills(unittest.TestCase):
             barrier.wait(timeout=10)
 
             with self.db.transaction() as conn:
-
-                return AlertEngine(conn).process_evaluation(
-                    evaluation
-                )
+                return AlertEngine(conn).process_evaluation(evaluation)
 
         with ThreadPoolExecutor(max_workers=2) as pool:
-
             first = pool.submit(worker)
             second = pool.submit(worker)
 
@@ -252,7 +222,6 @@ class MonitoringFailureDrills(unittest.TestCase):
         )
 
         with self.db.transaction() as conn:
-
             row = conn.execute(
                 """
                 SELECT
@@ -273,23 +242,25 @@ class MonitoringFailureDrills(unittest.TestCase):
 
     def test_quality_failure_and_recovery_scenarios(self):
 
-        reference = datetime(
-            2024, 7, 2, tzinfo=timezone.utc
-        )
+        reference = datetime(2024, 7, 2, tzinfo=UTC)
 
-        schema = [{
-            "name": "RECORD_KEY",
-            "data_type": "TEXT",
-            "nullable": False,
-        }]
+        schema = [
+            {
+                "name": "RECORD_KEY",
+                "data_type": "TEXT",
+                "nullable": False,
+            }
+        ]
 
         drift = detect_schema_drift(
             schema,
-            [{
-                "name": "RECORD_KEY",
-                "data_type": "NUMBER",
-                "nullable": False,
-            }],
+            [
+                {
+                    "name": "RECORD_KEY",
+                    "data_type": "NUMBER",
+                    "nullable": False,
+                }
+            ],
         )
 
         scenarios = [
@@ -314,9 +285,7 @@ class MonitoringFailureDrills(unittest.TestCase):
                 "VOLUME",
                 20,
                 "percent",
-                volume_deviation_pct(
-                    200, [100, 100, 100]
-                ),
+                volume_deviation_pct(200, [100, 100, 100]),
                 5,
             ),
             (
@@ -329,18 +298,11 @@ class MonitoringFailureDrills(unittest.TestCase):
         ]
 
         for category, threshold, unit, failure, recovery in scenarios:
-
             with self.subTest(category=category):
-
                 with self.db.transaction() as conn:
+                    key = self.register(conn, category, threshold, unit)
 
-                    key = self.register(
-                        conn, category, threshold, unit
-                    )
-
-                    failed = self.evaluate(
-                        conn, key, 1, failure, unit
-                    )
+                    failed = self.evaluate(conn, key, 1, failure, unit)
 
                     engine = AlertEngine(conn)
 
@@ -348,26 +310,18 @@ class MonitoringFailureDrills(unittest.TestCase):
 
                     self.assertEqual(opened["action"], "OPENED")
 
-                    unknown = self.evaluate(
-                        conn, key, 2, None, unit
-                    )
+                    unknown = self.evaluate(conn, key, 2, None, unit)
 
                     self.assertEqual(
-                        engine.process_evaluation(
-                            unknown
-                        )["action"],
+                        engine.process_evaluation(unknown)["action"],
                         "NO_ACTION",
                     )
 
-                    passed = self.evaluate(
-                        conn, key, 3, recovery, unit
-                    )
+                    passed = self.evaluate(conn, key, 3, recovery, unit)
 
                     resolved = engine.process_evaluation(passed)
 
-                    self.assertEqual(
-                        resolved["action"], "RESOLVED"
-                    )
+                    self.assertEqual(resolved["action"], "RESOLVED")
 
                     self.assertEqual(
                         resolved["incident_id"],

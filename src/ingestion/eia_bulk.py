@@ -3,12 +3,10 @@
 import csv
 import hashlib
 import re
-
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-
 
 REGION_COLUMNS = {
     "DF": "Demand Forecast (MW)",
@@ -65,40 +63,31 @@ def resolve_balance_schema(header):
     if len(header) != len(set(header)):
         raise ValueError("Duplicate CSV column names")
 
-    required = set([
-        *KEY_COLUMNS,
-        *REGION_COLUMNS.values()
-    ])
+    required = set([*KEY_COLUMNS, *REGION_COLUMNS.values()])
 
     missing = required - set(header)
 
     if missing:
-        raise ValueError(
-            f"Required columns missing: {sorted(missing)}"
-        )
+        raise ValueError(f"Required columns missing: {sorted(missing)}")
 
     source_fuel_columns = {
         column
         for column in header
         if column.startswith("Net Generation (MW) from ")
-        and not column.endswith(
-            ("(Imputed)", "(Adjusted)")
-        )
+        and not column.endswith(("(Imputed)", "(Adjusted)"))
     }
 
     supported_schemas = {
         "legacy_combined_fuels": FUEL_COLUMNS,
-        "expanded_storage_fuels": FUEL_COLUMNS_V2
+        "expanded_storage_fuels": FUEL_COLUMNS_V2,
     }
 
     for version, mapping in supported_schemas.items():
-
         if source_fuel_columns == set(mapping.values()):
             return version, mapping
 
     raise ValueError(
-        "Unsupported or ambiguous EIA bulk fuel schema: "
-        f"{sorted(source_fuel_columns)}"
+        f"Unsupported or ambiguous EIA bulk fuel schema: {sorted(source_fuel_columns)}"
     )
 
 
@@ -107,11 +96,7 @@ def sha256_file(path):
     digest = hashlib.sha256()
 
     with Path(path).open("rb") as source:
-
-        for chunk in iter(
-            lambda: source.read(1024 * 1024),
-            b""
-        ):
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(chunk)
 
     return digest.hexdigest()
@@ -119,10 +104,9 @@ def sha256_file(path):
 
 def parse_hour_ending(value):
 
-    timestamp = datetime.strptime(
-        value.strip(),
-        "%m/%d/%Y %I:%M:%S %p"
-    ).replace(tzinfo=timezone.utc)
+    timestamp = datetime.strptime(value.strip(), "%m/%d/%Y %I:%M:%S %p").replace(
+        tzinfo=UTC
+    )
 
     if timestamp.minute or timestamp.second:
         raise ValueError("Timestamp is not hour-aligned")
@@ -138,9 +122,7 @@ def parse_measurement(value):
         return None
 
     if not NUMERIC_PATTERN.fullmatch(value):
-        raise ValueError(
-            f"Invalid numeric measurement: {value!r}"
-        )
+        raise ValueError(f"Invalid numeric measurement: {value!r}")
 
     return Decimal(value.replace(",", ""))
 
@@ -157,68 +139,41 @@ def profile_balance_csv(path):
     earliest = None
     latest = None
 
-    with path.open(
-        "r",
-        encoding="utf-8-sig",
-        newline=""
-    ) as source:
-
+    with path.open("r", encoding="utf-8-sig", newline="") as source:
         reader = csv.DictReader(source)
 
         header = reader.fieldnames or []
 
-        schema_version, fuel_columns = (
-            resolve_balance_schema(header)
-        )
+        schema_version, fuel_columns = resolve_balance_schema(header)
 
-        columns = [
-            *REGION_COLUMNS.values(),
-            *fuel_columns.values()
-        ]
+        columns = [*REGION_COLUMNS.values(), *fuel_columns.values()]
 
         for row in reader:
-
-            if None in row or any(
-                value is None
-                for value in row.values()
-            ):
-                raise ValueError(
-                    f"Malformed CSV row at line {reader.line_num}"
-                )
+            if None in row or any(value is None for value in row.values()):
+                raise ValueError(f"Malformed CSV row at line {reader.line_num}")
 
             authority = row[KEY_COLUMNS[0]].strip()
 
             if not authority:
                 raise ValueError("Missing balancing authority")
 
-            timestamp = parse_hour_ending(
-                row[KEY_COLUMNS[1]]
-            )
+            timestamp = parse_hour_ending(row[KEY_COLUMNS[1]])
 
             key = (authority, timestamp)
 
             if key in seen_keys:
-                raise ValueError(
-                    f"Duplicate source key: {key}"
-                )
+                raise ValueError(f"Duplicate source key: {key}")
 
             seen_keys.add(key)
             authorities.add(authority)
 
             total_rows += 1
 
-            earliest = (
-                timestamp if earliest is None
-                else min(earliest, timestamp)
-            )
+            earliest = timestamp if earliest is None else min(earliest, timestamp)
 
-            latest = (
-                timestamp if latest is None
-                else max(latest, timestamp)
-            )
+            latest = timestamp if latest is None else max(latest, timestamp)
 
             for column in columns:
-
                 value = parse_measurement(row[column])
 
                 if value is not None:
@@ -227,15 +182,9 @@ def profile_balance_csv(path):
     if not total_rows:
         raise ValueError("Source file contains no records")
 
-    region_records = sum(
-        counts[column]
-        for column in REGION_COLUMNS.values()
-    )
+    region_records = sum(counts[column] for column in REGION_COLUMNS.values())
 
-    fuel_records = sum(
-        counts[column]
-        for column in fuel_columns.values()
-    )
+    fuel_records = sum(counts[column] for column in fuel_columns.values())
 
     return {
         "schema_version": schema_version,
@@ -251,9 +200,6 @@ def profile_balance_csv(path):
         "region_observations": region_records,
         "fuel_observations": fuel_records,
         "total_observations": region_records + fuel_records,
-        "measurement_counts": {
-            column: counts[column]
-            for column in columns
-        },
-        "status": "PASSED"
+        "measurement_counts": {column: counts[column] for column in columns},
+        "status": "PASSED",
     }

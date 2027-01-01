@@ -7,7 +7,6 @@ from src.operations.db import OpsDatabase
 from src.operations.orchestration import TrackedPipeline
 from src.operations.tasks import TaskAttemptStore
 
-
 PIPELINE_KEY = "energygrid_recovery_drill"
 
 
@@ -20,10 +19,7 @@ def main():
         or config.host != "127.0.0.1"
         or config.port != 55480
     ):
-
-        raise RuntimeError(
-            "Recovery drill requires the isolated test database."
-        )
+        raise RuntimeError("Recovery drill requires the isolated test database.")
 
     external_run_id = os.environ.get(
         "ENERGYGRID_AIRFLOW_RUN_ID",
@@ -31,10 +27,7 @@ def main():
     ).strip()
 
     if not external_run_id:
-
-        raise RuntimeError(
-            "Airflow execution identifier is required."
-        )
+        raise RuntimeError("Airflow execution identifier is required.")
 
     db = OpsDatabase(config)
 
@@ -48,7 +41,6 @@ def main():
     )
 
     with db.transaction() as conn:
-
         store = TaskAttemptStore(conn)
 
         attempt, created = store.start_attempt(
@@ -58,10 +50,7 @@ def main():
         )
 
         if not created:
-
-            raise RuntimeError(
-                "Recovery drill attempt already exists."
-            )
+            raise RuntimeError("Recovery drill attempt already exists.")
 
     print("===== CONTROLLED FAILURE DRILL =====", flush=True)
 
@@ -89,5 +78,4 @@ def main():
 
 
 if __name__ == "__main__":
-
     main()

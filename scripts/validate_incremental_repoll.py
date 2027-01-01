@@ -1,23 +1,10 @@
 import json
 
 from src.settings import load_config
-
-from src.streaming.incremental_raw import (
-    persist_incremental_poll
-)
-
-from src.streaming.incremental_publish import (
-    load_poll_events,
-    execute_poll
-)
-
-from src.streaming.publication_ledger import (
-    connect_ledger
-)
-
-from src.streaming.historical_baseline import (
-    iter_baseline_events
-)
+from src.streaming.historical_baseline import iter_baseline_events
+from src.streaming.incremental_publish import execute_poll, load_poll_events
+from src.streaming.incremental_raw import persist_incremental_poll
+from src.streaming.publication_ledger import connect_ledger
 
 
 def main():
@@ -27,7 +14,6 @@ def main():
     connection = connect_ledger(config)
 
     try:
-
         previous_ids = {
             row[0]
             for row in connection.execute("""
@@ -37,13 +23,15 @@ def main():
             """)
         }
 
-        assert connection.execute("""
-            SELECT COUNT(*) FROM publication_ledger
-            WHERE state = 'PENDING'
-        """).fetchone()[0] == 0
+        if (
+            not connection.execute(
+                "\n            SELECT COUNT(*) FROM publication_ledger\n            WHERE state = 'PENDING'\n        "
+            ).fetchone()[0]
+            == 0
+        ):
+            raise AssertionError()
 
     finally:
-
         connection.close()
 
     print("Previously acknowledged events:", len(previous_ids))
@@ -54,18 +42,11 @@ def main():
 
     events = load_poll_events(poll_id, config)
 
-    current_ids = {
-        event["event_id"]
-        for event in events
-    }
+    current_ids = {event["event_id"] for event in events}
 
-    expected_skipped = len(
-        current_ids & previous_ids
-    )
+    expected_skipped = len(current_ids & previous_ids)
 
-    expected_new = len(
-        current_ids - previous_ids
-    )
+    expected_new = len(current_ids - previous_ids)
 
     print("Fresh poll ID:", poll_id)
     print("Fresh poll events:", len(events))
@@ -74,29 +55,25 @@ def main():
 
     result = execute_poll(poll_id)
 
-    assert result["skipped_events"] == expected_skipped
+    if not result["skipped_events"] == expected_skipped:
+        raise AssertionError()
 
-    assert result["acknowledged_records"] == expected_new
+    if not result["acknowledged_records"] == expected_new:
+        raise AssertionError()
 
-    assert result["input_events"] == len(events)
+    if not result["input_events"] == len(events):
+        raise AssertionError()
 
-    assert (
-        result["new_observations"]
-        + result["revised_observations"]
-        == expected_new
-    )
+    if not result["new_observations"] + result["revised_observations"] == expected_new:
+        raise AssertionError()
 
     if expected_new == 0:
-
-        assert (
-            result["initial_offsets"]
-            == result["final_offsets"]
-        )
+        if not result["initial_offsets"] == result["final_offsets"]:
+            raise AssertionError()
 
     connection = connect_ledger(config)
 
     try:
-
         final_ids = {
             row[0]
             for row in connection.execute("""
@@ -106,42 +83,48 @@ def main():
             """)
         }
 
-        assert final_ids == previous_ids | current_ids
+        if not final_ids == previous_ids | current_ids:
+            raise AssertionError()
 
-        assert connection.execute("""
-            SELECT COUNT(*) FROM publication_ledger
-            WHERE state = 'PENDING'
-        """).fetchone()[0] == 0
+        if (
+            not connection.execute(
+                "\n            SELECT COUNT(*) FROM publication_ledger\n            WHERE state = 'PENDING'\n        "
+            ).fetchone()[0]
+            == 0
+        ):
+            raise AssertionError()
 
-        assert connection.execute(
-            "PRAGMA integrity_check"
-        ).fetchone()[0] == "ok"
+        if not connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok":
+            raise AssertionError()
 
     finally:
-
         connection.close()
 
-    historical_ids = {
-        event["event_id"]
-        for event in iter_baseline_events(config)
-    }
+    historical_ids = {event["event_id"] for event in iter_baseline_events(config)}
 
-    assert len(historical_ids) == 18886
+    if not len(historical_ids) == 18886:
+        raise AssertionError()
 
-    assert historical_ids <= final_ids
+    if not historical_ids <= final_ids:
+        raise AssertionError()
 
     print("=" * 60)
 
-    print(json.dumps({
-        "poll_id": poll_id,
-        "previous_events": len(previous_ids),
-        "fresh_poll_events": len(current_ids),
-        "duplicates_skipped": expected_skipped,
-        "new_event_versions": expected_new,
-        "final_acknowledged_events": len(final_ids),
-        "historical_events_preserved": len(historical_ids),
-        "pending_publications": 0
-    }, indent=4))
+    print(
+        json.dumps(
+            {
+                "poll_id": poll_id,
+                "previous_events": len(previous_ids),
+                "fresh_poll_events": len(current_ids),
+                "duplicates_skipped": expected_skipped,
+                "new_event_versions": expected_new,
+                "final_acknowledged_events": len(final_ids),
+                "historical_events_preserved": len(historical_ids),
+                "pending_publications": 0,
+            },
+            indent=4,
+        )
+    )
 
     print("=" * 60)
 
@@ -149,5 +132,4 @@ def main():
 
 
 if __name__ == "__main__":
-
     main()

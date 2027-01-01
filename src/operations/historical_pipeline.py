@@ -3,29 +3,23 @@
 import argparse
 import os
 
-from src.settings import load_config
-
+from src.operations.config import OpsDatabaseConfig
+from src.operations.db import OpsDatabase
 from src.operations.execution_windows import (
     resolve_historical_request,
 )
-
-from src.operations.config import OpsDatabaseConfig
-from src.operations.db import OpsDatabase
-from src.operations.orchestration import TrackedPipeline
-
 from src.operations.historical_context import (
     historical_run_context,
 )
-
-from src.operations.historical_tasks import (
-    extract_and_register,
-)
-
 from src.operations.historical_storage import (
     synchronize_historical,
     verify_historical_storage,
 )
-
+from src.operations.historical_tasks import (
+    extract_and_register,
+)
+from src.operations.orchestration import TrackedPipeline
+from src.settings import load_config
 
 PIPELINE_KEY = "energygrid_historical_ingestion"
 
@@ -53,7 +47,6 @@ REQUIRED_CHECKS = (
 def resolve_run(db, external_run_id, window):
 
     with db.transaction() as conn:
-
         row = conn.execute(
             """
             SELECT
@@ -74,20 +67,14 @@ def resolve_run(db, external_run_id, window):
         ).fetchone()
 
         if row is None:
-
-            raise RuntimeError(
-                "Historical pipeline run was not initialized."
-            )
+            raise RuntimeError("Historical pipeline run was not initialized.")
 
         if (
             row["logical_window_start"] != window.window_start
             or row["logical_window_end"] != window.window_end
             or row["trigger_type"] != window.trigger_type
         ):
-
-            raise RuntimeError(
-                "Historical run window mismatch."
-            )
+            raise RuntimeError("Historical run window mismatch.")
 
         return row["run_id"]
 
@@ -108,7 +95,6 @@ def execute_tracked_operation(
             window.start.isoformat(),
             window.end.isoformat(),
         ) as config:
-
             operation(
                 pipeline.db,
                 run_id,
@@ -124,11 +110,9 @@ def execute_tracked_operation(
     )
 
     if executed:
-
         print("PASSED: Historical task executed")
 
     else:
-
         print("PASSED: Successful attempt preserved")
 
 
@@ -155,10 +139,7 @@ def main():
     ).strip()
 
     if not external_run_id:
-
-        raise RuntimeError(
-            "Airflow run identifier is missing."
-        )
+        raise RuntimeError("Airflow run identifier is missing.")
 
     attempt_number = int(
         os.environ.get(
@@ -168,21 +149,14 @@ def main():
     )
 
     if attempt_number < 1:
-
-        raise ValueError(
-            "Invalid Airflow attempt number."
-        )
+        raise ValueError("Invalid Airflow attempt number.")
 
     window = resolve_historical_request(
-        os.environ.get(
-            "ENERGYGRID_HISTORICAL_CONF", "{}"
-        ),
+        os.environ.get("ENERGYGRID_HISTORICAL_CONF", "{}"),
         load_config()["historical_window"],
     )
 
-    db = OpsDatabase(
-        OpsDatabaseConfig.from_env({})
-    )
+    db = OpsDatabase(OpsDatabaseConfig.from_env({}))
 
     pipeline = TrackedPipeline(db)
 
@@ -197,7 +171,6 @@ def main():
     print("Trigger type:", window.trigger_type)
 
     if args.operation == "initialize":
-
         run_id = pipeline.begin_run(
             pipeline_key=PIPELINE_KEY,
             pipeline_name=PIPELINE_NAME,
@@ -237,7 +210,6 @@ def main():
     }
 
     if args.operation in operations:
-
         task_key, operation = operations[args.operation]
 
         execute_tracked_operation(
@@ -250,7 +222,6 @@ def main():
         )
 
     else:
-
         pipeline.finish_success(
             run_id=run_id,
             required_tasks=REQUIRED_TASKS,
@@ -263,5 +234,4 @@ def main():
 
 
 if __name__ == "__main__":
-
     main()
